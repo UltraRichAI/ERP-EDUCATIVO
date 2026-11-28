@@ -48,7 +48,7 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
   const {
     institution,
     students,
@@ -187,6 +187,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <CalendarCheck className="w-3.5 h-3.5" /> Registrar Asistencia
             </button>
           )}
+          {currentUser.role === "teacher" && (
+            <>
+              <button
+                id="dash-quick-grades"
+                onClick={() => onNavigate("grades")}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <Award className="w-3.5 h-3.5" /> Calificaciones
+              </button>
+              <button
+                id="dash-quick-observations"
+                onClick={() => onNavigate("observations")}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" /> Observaciones
+              </button>
+            </>
+          )}
           {currentUser.role === "admin" && (
             <button
               id="dash-quick-enrollment"
@@ -194,15 +212,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer"
             >
               <PlusCircle className="w-3.5 h-3.5" /> Nueva Matrícula
-            </button>
-          )}
-          {currentUser.role === "guardian" && (
-            <button
-              id="dash-quick-justification"
-              onClick={() => onNavigate("justifications")}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer"
-            >
-              <FileCheck2 className="w-3.5 h-3.5" /> Justificar Inasistencia
             </button>
           )}
         </div>
@@ -289,7 +298,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Alumnos / Matrícula */}
         <div
-          onClick={() => onNavigate("students")}
+          onClick={() => onNavigate(isAdmin ? "students" : "academics")}
           className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs hover:border-blue-400/60 transition-all cursor-pointer group flex flex-col justify-between"
         >
           <div>
@@ -354,7 +363,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
         {/* Card 3: Docentes & Sesiones (with Mini Blue Bar Chart) */}
         <div
-          onClick={() => onNavigate("teachers")}
+          onClick={() => onNavigate(isAdmin ? "teachers" : "academics")}
           className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs hover:border-blue-400/60 transition-all cursor-pointer group flex flex-col justify-between"
         >
           <div>
@@ -536,12 +545,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
               <Megaphone className="w-4 h-4 text-purple-600" /> Avisos y Comunicados
             </h3>
-            <button
-              onClick={() => onNavigate("announcements")}
-              className="text-xs font-bold text-[#1890ff] hover:text-blue-700 cursor-pointer"
-            >
-              Ver todos
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => onNavigate("announcements")}
+                className="text-xs font-bold text-[#1890ff] hover:text-blue-700 cursor-pointer"
+              >
+                Ver todos
+              </button>
+            )}
           </div>
 
           {announcements.length === 0 ? (
@@ -632,12 +643,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
               <Clock className="w-4 h-4 text-blue-600" /> Registro de Actividad
             </h3>
-            <button
-              onClick={() => onNavigate("audit")}
-              className="text-xs font-bold text-[#1890ff] hover:text-blue-700 cursor-pointer"
-            >
-              Auditoría
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => onNavigate("audit")}
+                className="text-xs font-bold text-[#1890ff] hover:text-blue-700 cursor-pointer"
+              >
+                Auditoría
+              </button>
+            )}
           </div>
 
           {auditLogs.length === 0 ? (

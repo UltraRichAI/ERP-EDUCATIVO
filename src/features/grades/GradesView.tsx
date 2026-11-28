@@ -15,6 +15,8 @@ import {
 export const GradesView: React.FC = () => {
   const {
     students,
+    guardians,
+    studentGuardians,
     courses,
     sections,
     grades,
@@ -22,7 +24,7 @@ export const GradesView: React.FC = () => {
     gradeRecords,
     bulkRecordGrades,
   } = useSchoolDatabase();
-  const { currentUser, canRecordGrades } = useAuth();
+  const { currentUser, canRecordGrades, isReadOnlyRole } = useAuth();
   const { showToast } = useToast();
 
   const [selectedCourseId, setSelectedCourseId] = useState("");
@@ -45,12 +47,35 @@ export const GradesView: React.FC = () => {
   const currentSection = sections.find((s) => s.id === selectedSectionId);
   const currentGrade = currentSection ? grades.find((g) => g.id === currentSection.gradeId) : undefined;
 
-  // Students in selected section
-  const enrolledStudents = students.filter((s) => {
-    return enrollments.some(
-      (e) => e.studentId === s.id && e.sectionId === selectedSectionId && e.status === "Matriculado"
-    );
-  });
+  // Students in selected section (scoped for student/guardian read-only portal)
+  const enrolledStudents = (() => {
+    let list = students.filter((s) => {
+      return enrollments.some(
+        (e) => e.studentId === s.id && e.sectionId === selectedSectionId && e.status === "Matriculado"
+      );
+    });
+    if (isReadOnlyRole) {
+      const userEmail = (currentUser.email || "").toLowerCase().trim();
+      if (currentUser.role === "student") {
+        const own = list.filter(
+          (s) =>
+            (currentUser.relatedEntityId && s.id === currentUser.relatedEntityId) ||
+            (userEmail && (s.email || "").toLowerCase().trim() === userEmail)
+        );
+        if (own.length > 0) list = own;
+      } else if (currentUser.role === "guardian") {
+        const gId =
+          currentUser.relatedEntityId ||
+          guardians.find((g) => (g.email || "").toLowerCase().trim() === userEmail)?.id;
+        if (gId) {
+          const childIds = studentGuardians.filter((r) => r.guardianId === gId).map((r) => r.studentId);
+          const children = list.filter((s) => childIds.includes(s.id));
+          if (children.length > 0) list = children;
+        }
+      }
+    }
+    return list;
+  })();
 
   // Load existing grade records into matrix
   useEffect(() => {
@@ -148,10 +173,18 @@ export const GradesView: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Award className="w-5 h-5 text-[#1890ff]" /> Registro de Calificaciones por Competencias
+            <Award className="w-5 h-5 text-[#1890ff]" />{" "}
+            {isReadOnlyRole ? "Mis Notas y Logros de Aprendizaje" : "Registro de Calificaciones por Competencias"}
+            {isReadOnlyRole && (
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold uppercase border border-slate-200">
+                Solo Lectura
+              </span>
+            )}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Evaluación formativa (Escala Nacional AD, A, B, C / 0-20) y registro de logros de aprendizaje.
+            {isReadOnlyRole
+              ? "Consulta de calificaciones oficiales por curso, bimestre y competencia evaluada."
+              : "Evaluación formativa (Escala Nacional AD, A, B, C / 0-20) y registro de logros de aprendizaje."}
           </p>
         </div>
       </div>
@@ -256,8 +289,9 @@ export const GradesView: React.FC = () => {
           <input
             type="text"
             value={selectedCompetency}
+            disabled={!canRecordGrades}
             onChange={(e) => setSelectedCompetency(e.target.value)}
-            className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-[#1890ff]"
+            className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-[#1890ff] disabled:opacity-70"
           />
         </div>
       </div>
@@ -368,43 +402,67 @@ export const GradesView: React.FC = () => {
 
                       <td className="px-4 py-3 font-mono text-[11px] text-slate-500">{student.studentCode}</td>
 
-                      {/* Literal Grade Selector Buttons */}
+                      {/* Literal Grade Selector Buttons (or Read-Only Badge) */}
                       <td className="px-5 py-3">
-                        <div className="flex items-center justify-center gap-1.5">
-                          {(["AD", "A", "B", "C"] as LiteralScore[]).map((gradeVal) => {
-                            const isSelected = currentScore === gradeVal;
-                            const colors: Record<LiteralScore, { active: string; inactive: string }> = {
-                              AD: { active: "bg-emerald-600 text-white", inactive: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" },
-                              A: { active: "bg-[#1890ff] text-white", inactive: "bg-blue-50 text-blue-700 hover:bg-blue-100" },
-                              B: { active: "bg-amber-500 text-white", inactive: "bg-amber-50 text-amber-700 hover:bg-amber-100" },
-                              C: { active: "bg-rose-600 text-white", inactive: "bg-rose-50 text-rose-700 hover:bg-rose-100" },
-                            };
+                        {!canRecordGrades ? (
+                          <div className="flex items-center justify-center">
+                            <span
+                              className={`px-3 py-1 rounded-lg font-black text-xs ${
+                                currentScore === "AD"
+                                  ? "bg-emerald-600 text-white"
+                                  : currentScore === "A"
+                                  ? "bg-[#1890ff] text-white"
+                                  : currentScore === "B"
+                                  ? "bg-amber-500 text-white"
+                                  : "bg-rose-600 text-white"
+                              }`}
+                            >
+                              {currentScore} ({gradesMatrix[student.id]?.numeric ?? 16})
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1.5">
+                            {(["AD", "A", "B", "C"] as LiteralScore[]).map((gradeVal) => {
+                              const isSelected = currentScore === gradeVal;
+                              const colors: Record<LiteralScore, { active: string; inactive: string }> = {
+                                AD: { active: "bg-emerald-600 text-white", inactive: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" },
+                                A: { active: "bg-[#1890ff] text-white", inactive: "bg-blue-50 text-blue-700 hover:bg-blue-100" },
+                                B: { active: "bg-amber-500 text-white", inactive: "bg-amber-50 text-amber-700 hover:bg-amber-100" },
+                                C: { active: "bg-rose-600 text-white", inactive: "bg-rose-50 text-rose-700 hover:bg-rose-100" },
+                              };
 
-                            return (
-                              <button
-                                key={gradeVal}
-                                type="button"
-                                onClick={() => handleScoreChange(student.id, gradeVal)}
-                                className={`w-8 h-8 rounded-lg font-black text-xs transition-all cursor-pointer ${
-                                  isSelected ? `${colors[gradeVal].active} shadow-xs scale-105` : colors[gradeVal].inactive
-                                }`}
-                              >
-                                {gradeVal}
-                              </button>
-                            );
-                          })}
-                        </div>
+                              return (
+                                <button
+                                  key={gradeVal}
+                                  type="button"
+                                  onClick={() => handleScoreChange(student.id, gradeVal)}
+                                  className={`w-8 h-8 rounded-lg font-black text-xs transition-all cursor-pointer ${
+                                    isSelected ? `${colors[gradeVal].active} shadow-xs scale-105` : colors[gradeVal].inactive
+                                  }`}
+                                >
+                                  {gradeVal}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </td>
 
                       {/* Descriptive Remarks */}
                       <td className="px-5 py-3">
-                        <input
-                          type="text"
-                          value={currentRemarks}
-                          onChange={(e) => handleRemarksChange(student.id, e.target.value)}
-                          placeholder="Conclusión descriptiva del logro..."
-                          className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-[#1890ff]"
-                        />
+                        {!canRecordGrades ? (
+                          <span className="text-xs text-slate-600">
+                            {currentRemarks || "Sin observación descriptiva"}
+                          </span>
+                        ) : (
+                          <input
+                            type="text"
+                            value={currentRemarks}
+                            onChange={(e) => handleRemarksChange(student.id, e.target.value)}
+                            placeholder="Conclusión descriptiva del logro..."
+                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-[#1890ff]"
+                          />
+                        )}
                       </td>
                     </tr>
                   );

@@ -40,19 +40,38 @@ export const GuardianPortalView: React.FC = () => {
     institution,
   } = useSchoolDatabase();
   const { studentFees, paymentReceipts } = useErp();
-  const { currentUser } = useAuth();
+  const { currentUser, isReadOnlyRole, isAdmin } = useAuth();
   const { showToast } = useToast();
 
-  // Determine linked students for this guardian or active user
+  // Determine linked students for this guardian, student, or admin preview
   const linkedStudents = useMemo(() => {
-    if (currentUser?.role === "guardian" && currentUser.relatedEntityId) {
-      const relations = studentGuardians.filter((r) => r.guardianId === currentUser.relatedEntityId);
-      const sIds = relations.map((r) => r.studentId);
-      return students.filter((s) => sIds.includes(s.id));
+    const userEmail = (currentUser?.email || "").toLowerCase().trim();
+    if (currentUser?.role === "student") {
+      const byId = currentUser.relatedEntityId
+        ? students.filter((s) => s.id === currentUser.relatedEntityId)
+        : [];
+      if (byId.length > 0) return byId;
+      const byEmail = userEmail
+        ? students.filter((s) => (s.email || "").toLowerCase().trim() === userEmail)
+        : [];
+      if (byEmail.length > 0) return byEmail;
+      return students.slice(0, 1);
     }
-    // If admin or previewing, default to the first students in database
+    if (currentUser?.role === "guardian") {
+      const guardianId =
+        currentUser.relatedEntityId ||
+        guardians.find((g) => (g.email || "").toLowerCase().trim() === userEmail)?.id;
+      if (guardianId) {
+        const relations = studentGuardians.filter((r) => r.guardianId === guardianId);
+        const sIds = relations.map((r) => r.studentId);
+        const matched = students.filter((s) => sIds.includes(s.id));
+        if (matched.length > 0) return matched;
+      }
+      return students.slice(0, 1);
+    }
+    // If admin previewing, show first students in database
     return students.slice(0, 4);
-  }, [currentUser, studentGuardians, students]);
+  }, [currentUser, guardians, studentGuardians, students]);
 
   const [selectedStudentId, setSelectedStudentId] = useState<string>(linkedStudents[0]?.id || "");
 
@@ -161,25 +180,31 @@ export const GuardianPortalView: React.FC = () => {
             </div>
             <div>
               <span className="px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 font-extrabold text-[10px] uppercase tracking-wider border border-blue-400/30">
-                PORTAL PARA FAMILIAS & APODERADOS
+                {currentUser?.role === "student"
+                  ? "PORTAL ACADÉMICO DEL ESTUDIANTE • SOLO LECTURA"
+                  : isReadOnlyRole
+                  ? "PORTAL ACADÉMICO PARA APODERADOS • SOLO LECTURA"
+                  : "PORTAL PARA FAMILIAS & APODERADOS"}
               </span>
               <h1 className="text-xl font-black text-white tracking-tight mt-0.5">
-                Seguimiento Escolar & Estado del Estudiante
+                Seguimiento Escolar & Estado de Cuenta
               </h1>
               <p className="text-xs text-slate-300">
-                Consulta en tiempo real el progreso académico, asistencia, cronograma de pagos y carnet digital.
+                Consulta en tiempo real el rendimiento académico, asistencia, cronograma de pagos, recibos emitidos y carnet digital.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsJustificationModalOpen(true)}
-            className="px-4 py-2.5 bg-blue-500 hover:bg-blue-400 text-slate-950 font-black rounded-xl text-xs transition-all flex items-center gap-2 shadow-sm cursor-pointer shrink-0"
-          >
-            <Send className="w-4 h-4" />
-            <span>Enviar Justificación de Falta</span>
-          </button>
+          {isAdmin && !isReadOnlyRole && (
+            <button
+              type="button"
+              onClick={() => setIsJustificationModalOpen(true)}
+              className="px-4 py-2.5 bg-blue-500 hover:bg-blue-400 text-slate-950 font-black rounded-xl text-xs transition-all flex items-center gap-2 shadow-sm cursor-pointer shrink-0"
+            >
+              <Send className="w-4 h-4" />
+              <span>Enviar Justificación de Falta</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -337,17 +362,20 @@ export const GuardianPortalView: React.FC = () => {
               )}
             </div>
 
-            {/* 2. Financial Fees & Receipts Summary */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+            {/* 2. Financial Fees & Receipts Summary (Read-Only) */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                   <Receipt className="w-4 h-4 text-emerald-600" />
-                  <span>Estado de Cuenta y Pensiones Escolares</span>
+                  <span>Estado de Cuenta y Recibos Emitidos</span>
                 </h3>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
+                  Solo Lectura
+                </span>
               </div>
 
               {activeStudentFees.length === 0 ? (
-                <p className="text-xs text-slate-400 py-4 text-center">
+                <p className="text-xs text-slate-400 py-3 text-center">
                   No hay obligaciones ni cuotas registradas para este estudiante.
                 </p>
               ) : (
@@ -379,6 +407,40 @@ export const GuardianPortalView: React.FC = () => {
                   ))}
                 </div>
               )}
+
+              {/* Issued Receipts List (Read-Only) */}
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Recibos y Comprobantes de Pago ({activeStudentReceipts.length})
+                </p>
+                {activeStudentReceipts.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-2">
+                    Aún no se registran comprobantes emitidos.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {activeStudentReceipts.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <p className="font-bold text-slate-800">
+                            {rec.receiptType} • <span className="font-mono text-blue-700">{rec.receiptNumber}</span>
+                          </p>
+                          <p className="text-[10px] text-slate-500">
+                            {rec.paymentDate} • {rec.paymentMethod} • {rec.concepts.join(", ")}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-black text-emerald-700 font-mono">S/ {rec.totalPaid.toFixed(2)}</p>
+                          <span className="text-[10px] font-semibold text-slate-500">{rec.status}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

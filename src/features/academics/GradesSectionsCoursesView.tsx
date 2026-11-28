@@ -29,7 +29,7 @@ export const GradesSectionsCoursesView: React.FC = () => {
     updateCourse,
     deleteCourse,
   } = useSchoolDatabase();
-  const { canManageAcademics } = useAuth();
+  const { canManageAcademics, canDeleteGlobal, isTeacher } = useAuth();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<"courses" | "grades_sections">("courses");
@@ -141,10 +141,13 @@ export const GradesSectionsCoursesView: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Layers className="w-5 h-5 text-[#1890ff]" /> Estructura Académica Institucional
+            <Layers className="w-5 h-5 text-[#1890ff]" />{" "}
+            {isTeacher ? "Mis Cursos y Secciones Asignadas" : "Estructura Académica Institucional"}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Gestión de niveles (Inicial, Primaria, Secundaria), grados, secciones y cursos formativos.
+            {isTeacher
+              ? "Consulta de cursos curriculares, horas semanales y secciones asignadas para el periodo lectivo."
+              : "Gestión de niveles (Inicial, Primaria, Secundaria), grados, secciones y cursos formativos."}
           </p>
         </div>
 
@@ -300,13 +303,15 @@ export const GradesSectionsCoursesView: React.FC = () => {
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button
-                    onClick={() => deleteCourse(course.id)}
-                    className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                    title="Eliminar curso"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {canDeleteGlobal && (
+                    <button
+                      onClick={() => deleteCourse(course.id)}
+                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                      title="Eliminar curso"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>

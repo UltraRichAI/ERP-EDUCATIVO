@@ -1,13 +1,21 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import type { User } from "@supabase/supabase-js";
-import { UserRole, UserSession } from "../types";
+import { ErpUserRole, UserRole, UserSession } from "../types";
 import { useSchoolDatabase } from "../lib/db";
-import { supabase, BOOTSTRAPPED_ADMIN_EMAIL, clampStr } from "../lib/supabase";
+import {
+  supabase,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  clampStr,
+  normalizeToErpRole,
+  normalizeToUserRole,
+} from "../lib/supabase";
 import { useSupabaseAuth } from "./SupabaseAuthContext";
 import { defaultAdminUser } from "../lib/seedData";
 
 interface AuthContextType {
   currentUser: UserSession;
+  erpRole: ErpUserRole;
+  displayName: string;
   isAuthenticated: boolean;
   isAuthLoading: boolean;
   authError?: string | null;
@@ -32,10 +40,17 @@ interface AuthContextType {
   resetToAdminProfile: () => void;
   logout: () => Promise<void>;
   availableUsers: UserSession[];
+
+  // Granular RBAC flags
+  isAdmin: boolean;
+  isTeacher: boolean;
+  isReadOnlyRole: boolean;
+  canDeleteGlobal: boolean;
   canManageAcademics: boolean;
   canManageUsers: boolean;
   canRecordAttendance: boolean;
   canRecordGrades: boolean;
+  canRecordObservations: boolean;
   canApproveJustifications: boolean;
   canViewAuditLogs: boolean;
 }
@@ -70,30 +85,63 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [simulationUserId, setSimulationUserId] = useState<string | null>(null);
   const [isAdminTableMatch, setIsAdminTableMatch] = useState<boolean>(false);
+  const [profileRowExists, setProfileRowExists] = useState<boolean>(false);
   const [profileRole, setProfileRole] = useState<UserRole | null>(null);
+  const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
+  const [isProfileLoading, setIsProfileLoading] = useState<boolean>(false);
 
-  // Check Supabase public.admins and public.users for authenticated account
+  // Query public.users (id, email, display_name, role) and public.admins on active session
   useEffect(() => {
     if (!supabaseUser?.id) {
       setIsAdminTableMatch(false);
+      setProfileRowExists(false);
       setProfileRole(null);
+      setProfileDisplayName(null);
+      setIsProfileLoading(false);
       return;
     }
 
     let cancelled = false;
+    setIsProfileLoading(true);
+
     const loadRoleInfo = async () => {
       try {
         const [adminRes, userRes] = await Promise.all([
           supabase.from("admins").select("user_id").eq("user_id", supabaseUser.id).maybeSingle(),
-          supabase.from("users").select("role").eq("id", supabaseUser.id).maybeSingle(),
+          supabase
+            .from("users")
+            .select("id, email, display_name, role")
+            .eq("id", supabaseUser.id)
+            .maybeSingle(),
         ]);
+
         if (cancelled) return;
         setIsAdminTableMatch(Boolean(adminRes.data?.user_id));
-        if (userRes.data?.role) {
-          setProfileRole(userRes.data.role as UserRole);
+
+        if (userRes.data) {
+          setProfileRowExists(true);
+          setProfileRole(normalizeToUserRole(userRes.data.role));
+          setProfileDisplayName(
+            typeof userRes.data.display_name === "string" && userRes.data.display_name.trim()
+              ? userRes.data.display_name.trim()
+              : null
+          );
+        } else {
+          setProfileRowExists(false);
+          // Fallback to user_metadata.role if trigger hasn't populated public.users yet
+          const metaRole = supabaseUser.user_metadata?.role;
+          setProfileRole(metaRole ? normalizeToUserRole(metaRole) : null);
+          const metaDisplay =
+            (supabaseUser.user_metadata?.display_name as string) ||
+            (supabaseUser.user_metadata?.full_name as string) ||
+            (supabaseUser.user_metadata?.name as string) ||
+            null;
+          setProfileDisplayName(metaDisplay ? metaDisplay.trim() : null);
         }
       } catch (err) {
         console.warn("Role lookup notice:", err);
+      } finally {
+        if (!cancelled) setIsProfileLoading(false);
       }
     };
 
@@ -101,15 +149,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       cancelled = true;
     };
-  }, [supabaseUser?.id, authVersion]);
+  }, [supabaseUser?.id, supabaseUser?.user_metadata, authVersion]);
 
   const availableUsers: UserSession[] = useMemo(() => {
     const adminUser: UserSession = {
       id: "usr-admin",
       email: institution.email || defaultAdminUser.email,
-      name: institution.principalName
-        ? `${institution.principalName} (Director/Admin)`
-        : "Administrador del Sistema",
+      name:
+        profileDisplayName ||
+        (institution.principalName
+          ? `${institution.principalName} (Director/Admin)`
+          : "Administrador del Sistema"),
       role: "admin",
       avatar: "",
     };
@@ -130,7 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .map((g) => ({
         id: `usr-g-${g.id}`,
         email: g.email || `apoderado.${g.dni}@institucion.edu`,
-        name: `${g.firstName} ${g.lastName} (Padre/Tutor)`,
+        name: `${g.firstName} ${g.lastName} (Apoderado)`,
         role: "guardian" as UserRole,
         relatedEntityId: g.id,
         avatar: "",
@@ -148,7 +198,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }));
 
     return [adminUser, ...teacherUsers, ...guardianUsers, ...studentUsers];
-  }, [institution, teachers, guardians, students]);
+  }, [institution, profileDisplayName, teachers, guardians, students]);
 
   const authorizationCheck = useMemo(() => {
     if (!supabaseUser) {
@@ -165,6 +215,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (institution.email && clean === institution.email.toLowerCase().trim())
     ) {
       return { authorized: true, reason: null, detectedRole: "admin" as UserRole };
+    }
+
+    // Check if explicitly assigned a role in public.users (docente, estudiante, apoderado)
+    if (profileRole) {
+      if (profileRole === "teacher") {
+        const registeredTeacher = teachers.find((t) => (t.email || "").toLowerCase().trim() === clean);
+        if (registeredTeacher && registeredTeacher.status === "Inactivo") {
+          return {
+            authorized: false,
+            reason: "Cuenta docente inactiva. Comuníquese con la administración.",
+            detectedRole: "teacher" as UserRole,
+          };
+        }
+      }
+      if (profileRole === "guardian") {
+        const registeredGuardian = guardians.find((g) => (g.email || "").toLowerCase().trim() === clean);
+        if (registeredGuardian && registeredGuardian.status === "Inactivo") {
+          return {
+            authorized: false,
+            reason: "Cuenta de apoderado inactiva. Comuníquese con la institución.",
+            detectedRole: "guardian" as UserRole,
+          };
+        }
+      }
+      if (profileRole === "student") {
+        const registeredStudent = students.find((s) => (s.email || "").toLowerCase().trim() === clean);
+        if (registeredStudent && registeredStudent.status !== "Activo") {
+          return {
+            authorized: false,
+            reason: "Cuenta de estudiante inactiva. Comuníquese con la institución.",
+            detectedRole: "student" as UserRole,
+          };
+        }
+      }
+      return { authorized: true, reason: null, detectedRole: profileRole };
     }
 
     const registeredTeacher = teachers.find((t) => (t.email || "").toLowerCase().trim() === clean);
@@ -203,7 +288,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { authorized: true, reason: null, detectedRole: "student" as UserRole };
     }
 
-    if (isDbLoading) {
+    if (isDbLoading || isProfileLoading) {
       return { authorized: false, reason: null, detectedRole: "admin" as UserRole };
     }
 
@@ -228,36 +313,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     guardians,
     students,
     isDbLoading,
+    isProfileLoading,
   ]);
 
-  // Synchronize authenticated user profile into Supabase public.users
+  // Only create a public.users row if it does not exist yet (never overwrite an existing DB role)
   useEffect(() => {
-    if (!supabaseUser || !isEmailVerified || !authorizationCheck.authorized) return;
+    if (
+      !supabaseUser ||
+      !isEmailVerified ||
+      !authorizationCheck.authorized ||
+      isProfileLoading ||
+      profileRowExists
+    ) {
+      return;
+    }
 
-    const syncProfile = async () => {
+    const ensureProfileRow = async () => {
       try {
-        const displayName = clampStr(
-          (supabaseUser.user_metadata?.full_name as string) ||
+        const resolvedDisplayName = clampStr(
+          (supabaseUser.user_metadata?.display_name as string) ||
+            (supabaseUser.user_metadata?.full_name as string) ||
             (supabaseUser.user_metadata?.name as string) ||
             (supabaseUser.email ? supabaseUser.email.split("@")[0] : "Usuario"),
           160
         );
-        await supabase.from("users").upsert(
-          {
-            id: supabaseUser.id,
-            email: clampStr((supabaseUser.email || "").toLowerCase(), 160),
-            display_name: displayName,
-            role: authorizationCheck.detectedRole,
-          },
-          { onConflict: "id" }
-        );
+        const erpRoleVal = normalizeToErpRole(authorizationCheck.detectedRole);
+        const { error } = await supabase.from("users").insert({
+          id: supabaseUser.id,
+          email: clampStr((supabaseUser.email || "").toLowerCase(), 160),
+          display_name: resolvedDisplayName,
+          role: erpRoleVal,
+        });
+        if (!error) {
+          setProfileRowExists(true);
+          setProfileRole(normalizeToUserRole(erpRoleVal));
+          setProfileDisplayName(resolvedDisplayName);
+        }
       } catch (err) {
         console.warn("User profile sync notice:", err);
       }
     };
 
-    syncProfile();
-  }, [supabaseUser, isEmailVerified, authorizationCheck.authorized, authorizationCheck.detectedRole]);
+    ensureProfileRow();
+  }, [
+    supabaseUser,
+    isEmailVerified,
+    authorizationCheck.authorized,
+    authorizationCheck.detectedRole,
+    isProfileLoading,
+    profileRowExists,
+  ]);
 
   const currentUser: UserSession = useMemo(() => {
     if (!supabaseUser) {
@@ -270,66 +375,74 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const authEmail = (supabaseUser.email || "").toLowerCase().trim();
-    const isAdminAccount =
-      isBootstrappedAdmin || isAdminTableMatch || profileRole === "admin";
-
-    if (!isAdminAccount) {
-      const matchingTeacher = teachers.find((t) => (t.email || "").toLowerCase().trim() === authEmail);
-      if (matchingTeacher) {
-        return {
-          id: `usr-t-${matchingTeacher.id}`,
-          email: matchingTeacher.email,
-          name: `${matchingTeacher.firstName} ${matchingTeacher.lastName}`,
-          role: "teacher",
-          relatedEntityId: matchingTeacher.id,
-          avatar: matchingTeacher.photo || "",
-        };
-      }
-
-      const matchingGuardian = guardians.find((g) => (g.email || "").toLowerCase().trim() === authEmail);
-      if (matchingGuardian) {
-        return {
-          id: `usr-g-${matchingGuardian.id}`,
-          email: matchingGuardian.email,
-          name: `${matchingGuardian.firstName} ${matchingGuardian.lastName}`,
-          role: "guardian",
-          relatedEntityId: matchingGuardian.id,
-          avatar: "",
-        };
-      }
-
-      const matchingStudent = students.find((s) => (s.email || "").toLowerCase().trim() === authEmail);
-      if (matchingStudent) {
-        return {
-          id: `usr-s-${matchingStudent.id}`,
-          email: matchingStudent.email || authEmail,
-          name: `${matchingStudent.firstName} ${matchingStudent.lastName}`,
-          role: "student",
-          relatedEntityId: matchingStudent.id,
-          avatar: matchingStudent.photo || "",
-        };
-      }
-    }
-
+    const resolvedRole = authorizationCheck.detectedRole;
     const metaName =
+      profileDisplayName ||
+      (supabaseUser.user_metadata?.display_name as string) ||
       (supabaseUser.user_metadata?.full_name as string) ||
       (supabaseUser.user_metadata?.name as string);
+
+    if (resolvedRole === "teacher") {
+      const matchingTeacher = teachers.find((t) => (t.email || "").toLowerCase().trim() === authEmail);
+      return {
+        id: supabaseUser.id,
+        email: matchingTeacher?.email || authEmail,
+        name:
+          profileDisplayName ||
+          (matchingTeacher ? `${matchingTeacher.firstName} ${matchingTeacher.lastName}` : metaName || "Docente"),
+        role: "teacher",
+        relatedEntityId: matchingTeacher?.id,
+        avatar: matchingTeacher?.photo || "",
+      };
+    }
+
+    if (resolvedRole === "guardian") {
+      const matchingGuardian = guardians.find((g) => (g.email || "").toLowerCase().trim() === authEmail);
+      return {
+        id: supabaseUser.id,
+        email: matchingGuardian?.email || authEmail,
+        name:
+          profileDisplayName ||
+          (matchingGuardian
+            ? `${matchingGuardian.firstName} ${matchingGuardian.lastName}`
+            : metaName || "Apoderado"),
+        role: "guardian",
+        relatedEntityId: matchingGuardian?.id,
+        avatar: "",
+      };
+    }
+
+    if (resolvedRole === "student") {
+      const matchingStudent = students.find((s) => (s.email || "").toLowerCase().trim() === authEmail);
+      return {
+        id: supabaseUser.id,
+        email: matchingStudent?.email || authEmail,
+        name:
+          profileDisplayName ||
+          (matchingStudent
+            ? `${matchingStudent.firstName} ${matchingStudent.lastName}`
+            : metaName || "Estudiante"),
+        role: "student",
+        relatedEntityId: matchingStudent?.id,
+        avatar: matchingStudent?.photo || "",
+      };
+    }
 
     return {
       id: supabaseUser.id || "usr-admin",
       email: supabaseUser.email || institution.email || defaultAdminUser.email,
       name:
-        institution.principalName && institution.principalName !== "Director(a) General"
+        profileDisplayName ||
+        (institution.principalName && institution.principalName !== "Director(a) General"
           ? institution.principalName
-          : metaName || (supabaseUser.email ? supabaseUser.email.split("@")[0] : "Administrador"),
+          : metaName || (supabaseUser.email ? supabaseUser.email.split("@")[0] : "Administrador")),
       role: "admin",
       avatar: "",
     };
   }, [
     supabaseUser,
-    isBootstrappedAdmin,
-    isAdminTableMatch,
-    profileRole,
+    authorizationCheck.detectedRole,
+    profileDisplayName,
     simulationUserId,
     availableUsers,
     institution,
@@ -404,21 +517,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [signOutUser]);
 
-  const isAuthLoading = !isAuthReady || (Boolean(supabaseUser) && !isRealAdmin && isDbLoading);
+  const isAuthLoading =
+    !isAuthReady ||
+    (Boolean(supabaseUser) && isProfileLoading) ||
+    (Boolean(supabaseUser) && !isRealAdmin && !profileRole && isDbLoading);
   const isAuthenticated = Boolean(supabaseUser) && authorizationCheck.authorized;
   const needsEmailVerification = Boolean(pendingVerificationEmail) && !supabaseUser;
 
-  const canManageUsers = currentUser.role === "admin" || currentUser.role === "teacher";
-  const canManageAcademics = currentUser.role === "admin" || currentUser.role === "teacher";
-  const canRecordAttendance = currentUser.role === "admin" || currentUser.role === "teacher";
-  const canRecordGrades = currentUser.role === "admin" || currentUser.role === "teacher";
-  const canApproveJustifications = currentUser.role === "admin" || currentUser.role === "teacher";
-  const canViewAuditLogs = currentUser.role === "admin";
+  const isAdmin = currentUser.role === "admin";
+  const isTeacher = currentUser.role === "teacher";
+  const isReadOnlyRole = currentUser.role === "student" || currentUser.role === "guardian";
+  const canDeleteGlobal = isAdmin;
+  const canManageUsers = isAdmin;
+  const canManageAcademics = isAdmin;
+  const canRecordAttendance = isAdmin || isTeacher;
+  const canRecordGrades = isAdmin || isTeacher;
+  const canRecordObservations = isAdmin || isTeacher;
+  const canApproveJustifications = isAdmin;
+  const canViewAuditLogs = isAdmin;
+  const erpRole = normalizeToErpRole(currentUser.role);
+  const displayName = currentUser.name;
 
   return (
     <AuthContext.Provider
       value={{
         currentUser,
+        erpRole,
+        displayName,
         isAuthenticated,
         isAuthLoading,
         authError,
@@ -439,10 +564,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         resetToAdminProfile,
         logout,
         availableUsers,
+        isAdmin,
+        isTeacher,
+        isReadOnlyRole,
+        canDeleteGlobal,
         canManageAcademics,
         canManageUsers,
         canRecordAttendance,
         canRecordGrades,
+        canRecordObservations,
         canApproveJustifications,
         canViewAuditLogs,
       }}

@@ -40,6 +40,8 @@ type AttendanceViewMode = "daily" | "weekly" | "monthly" | "history";
 export const AttendanceView: React.FC = () => {
   const {
     students,
+    guardians,
+    studentGuardians,
     grades,
     sections,
     courses,
@@ -50,7 +52,7 @@ export const AttendanceView: React.FC = () => {
     bulkRecordAttendance,
     activeTeacherId,
   } = useSchoolDatabase();
-  const { currentUser, canRecordAttendance } = useAuth();
+  const { currentUser, canRecordAttendance, isReadOnlyRole } = useAuth();
   const { showToast } = useToast();
 
   // Date States
@@ -123,17 +125,39 @@ export const AttendanceView: React.FC = () => {
     };
   }, [teachers, activeTeacherId, currentUser]);
 
-  // Students enrolled in selected section
+  // Students enrolled in selected section (scoped for student/guardian read-only portal)
   const enrolledStudents = useMemo(() => {
     if (!selectedSectionId) return [];
-    return students
+    let list = students
       .filter((s) => {
         return enrollments.some(
           (e) => e.studentId === s.id && e.sectionId === selectedSectionId && e.status === "Matriculado"
         );
       })
       .sort((a, b) => a.lastName.localeCompare(b.lastName));
-  }, [students, enrollments, selectedSectionId]);
+
+    if (isReadOnlyRole) {
+      const userEmail = (currentUser.email || "").toLowerCase().trim();
+      if (currentUser.role === "student") {
+        const own = list.filter(
+          (s) =>
+            (currentUser.relatedEntityId && s.id === currentUser.relatedEntityId) ||
+            (userEmail && (s.email || "").toLowerCase().trim() === userEmail)
+        );
+        if (own.length > 0) list = own;
+      } else if (currentUser.role === "guardian") {
+        const gId =
+          currentUser.relatedEntityId ||
+          guardians.find((g) => (g.email || "").toLowerCase().trim() === userEmail)?.id;
+        if (gId) {
+          const childIds = studentGuardians.filter((r) => r.guardianId === gId).map((r) => r.studentId);
+          const children = list.filter((s) => childIds.includes(s.id));
+          if (children.length > 0) list = children;
+        }
+      }
+    }
+    return list;
+  }, [students, enrollments, selectedSectionId, isReadOnlyRole, currentUser, guardians, studentGuardians]);
 
   // Filtered students for daily view search
   const filteredDailyStudents = useMemo(() => {
@@ -467,10 +491,18 @@ export const AttendanceView: React.FC = () => {
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <CalendarCheck className="w-5 h-5 text-[#1890ff]" /> Control de Asistencia y Puntualidad
+            <CalendarCheck className="w-5 h-5 text-[#1890ff]" />{" "}
+            {isReadOnlyRole ? "Mis Asistencias y Puntualidad" : "Control de Asistencia y Puntualidad"}
+            {isReadOnlyRole && (
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold uppercase border border-slate-200">
+                Solo Lectura
+              </span>
+            )}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Registro diario por fechas, consulta semanal/mensual y exportación profesional a Excel.
+            {isReadOnlyRole
+              ? "Consulta histórica diaria, semanal y mensual de asistencia registrada."
+              : "Registro diario por fechas, consulta semanal/mensual y exportación profesional a Excel."}
           </p>
         </div>
 
@@ -536,15 +568,17 @@ export const AttendanceView: React.FC = () => {
           </div>
 
           {/* Export to Excel Main Action Button */}
-          <button
-            id="btn-export-excel-main"
-            type="button"
-            onClick={() => setShowExportModal(true)}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Exportar a Excel</span>
-          </button>
+          {canRecordAttendance && (
+            <button
+              id="btn-export-excel-main"
+              type="button"
+              onClick={() => setShowExportModal(true)}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Exportar a Excel</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -773,38 +807,40 @@ export const AttendanceView: React.FC = () => {
                   )}
                 </div>
 
-                <button
-                  id="btn-mark-all-present"
-                  type="button"
-                  onClick={handleMarkAllPresent}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
-                >
-                  <CheckCheck className="w-4 h-4" />
-                  <span>Todos Asistieron</span>
-                </button>
-
-                {hasUnsavedChanges && (
-                  <button
-                    type="button"
-                    onClick={handleResetToRecorded}
-                    className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer border border-slate-200"
-                    title="Descartar cambios no guardados"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                  </button>
-                )}
-
                 {canRecordAttendance && (
-                  <button
-                    id="btn-save-attendance-sheet"
-                    type="button"
-                    onClick={handleSaveAttendance}
-                    disabled={isSaving || enrolledStudents.length === 0}
-                    className="px-3.5 py-1.5 bg-[#1890ff] hover:bg-blue-600 text-white font-semibold text-xs rounded-lg shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer active:scale-95"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>{isSaving ? "Guardando..." : "Guardar Asistencia"}</span>
-                  </button>
+                  <>
+                    <button
+                      id="btn-mark-all-present"
+                      type="button"
+                      onClick={handleMarkAllPresent}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+                    >
+                      <CheckCheck className="w-4 h-4" />
+                      <span>Todos Asistieron</span>
+                    </button>
+
+                    {hasUnsavedChanges && (
+                      <button
+                        type="button"
+                        onClick={handleResetToRecorded}
+                        className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer border border-slate-200"
+                        title="Descartar cambios no guardados"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    <button
+                      id="btn-save-attendance-sheet"
+                      type="button"
+                      onClick={handleSaveAttendance}
+                      disabled={isSaving || enrolledStudents.length === 0}
+                      className="px-3.5 py-1.5 bg-[#1890ff] hover:bg-blue-600 text-white font-semibold text-xs rounded-lg shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer active:scale-95"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{isSaving ? "Guardando..." : "Guardar Asistencia"}</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -873,126 +909,155 @@ export const AttendanceView: React.FC = () => {
 
                           {/* Modern Quick Presence Marker */}
                           <td className="px-5 py-3 text-center">
-                            <div className="inline-flex items-center justify-center">
-                              {currentStatus === "PRESENTE" ? (
-                                <button
-                                  type="button"
-                                  id={`btn-presence-${student.id}`}
-                                  onClick={() => handleStatusChange(student.id, "AUSENTE")}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500 text-white shadow-xs hover:bg-emerald-600 active:scale-95 transition-all cursor-pointer ring-2 ring-emerald-500/20 group"
-                                  title="Estado actual: Asistió. Haz clic para alternar a Inasistencia"
-                                >
-                                  <CheckCircle2 className="w-4 h-4 text-white shrink-0 group-hover:scale-110 transition-transform" />
-                                  <span>Asistió</span>
-                                </button>
-                              ) : currentStatus === "TARDANZA" ? (
-                                <button
-                                  type="button"
-                                  id={`btn-presence-${student.id}`}
-                                  onClick={() => handleStatusChange(student.id, "PRESENTE")}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-500 text-white shadow-xs hover:bg-amber-600 active:scale-95 transition-all cursor-pointer ring-2 ring-amber-500/20 group"
-                                  title="Estado actual: Tardanza. Haz clic para marcar Asistió"
-                                >
-                                  <Clock className="w-4 h-4 text-white shrink-0 group-hover:scale-110 transition-transform" />
-                                  <span>Tardanza</span>
-                                </button>
-                              ) : currentStatus === "AUSENTE" ? (
-                                <button
-                                  type="button"
-                                  id={`btn-presence-${student.id}`}
-                                  onClick={() => handleStatusChange(student.id, "PRESENTE")}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 active:scale-95 transition-all cursor-pointer group"
-                                  title="Estado actual: Falta. Haz clic para marcar que sí asistió"
-                                >
-                                  <span className="w-2 h-2 rounded-full bg-rose-500 group-hover:bg-emerald-500 shrink-0 transition-colors" />
-                                  <span className="group-hover:hidden">Inasistencia</span>
-                                  <span className="hidden group-hover:inline font-bold">✓ Marcar Asistió</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  id={`btn-presence-${student.id}`}
-                                  onClick={() => handleStatusChange(student.id, "PRESENTE")}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-500 text-white shadow-xs hover:bg-sky-600 active:scale-95 transition-all cursor-pointer ring-2 ring-sky-500/20 group"
-                                  title="Estado actual: Permiso. Haz clic para marcar Asistió"
-                                >
-                                  <ShieldAlert className="w-4 h-4 text-white shrink-0 group-hover:scale-110 transition-transform" />
-                                  <span>Permiso</span>
-                                </button>
-                              )}
-                            </div>
+                            {!canRecordAttendance ? (
+                              <Badge
+                                variant={
+                                  currentStatus === "PRESENTE"
+                                    ? "success"
+                                    : currentStatus === "TARDANZA"
+                                    ? "warning"
+                                    : currentStatus === "AUSENTE"
+                                    ? "danger"
+                                    : "info"
+                                }
+                                size="sm"
+                              >
+                                {currentStatus}
+                              </Badge>
+                            ) : (
+                              <div className="inline-flex items-center justify-center">
+                                {currentStatus === "PRESENTE" ? (
+                                  <button
+                                    type="button"
+                                    id={`btn-presence-${student.id}`}
+                                    onClick={() => handleStatusChange(student.id, "AUSENTE")}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500 text-white shadow-xs hover:bg-emerald-600 active:scale-95 transition-all cursor-pointer ring-2 ring-emerald-500/20 group"
+                                    title="Estado actual: Asistió. Haz clic para alternar a Inasistencia"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 text-white shrink-0 group-hover:scale-110 transition-transform" />
+                                    <span>Asistió</span>
+                                  </button>
+                                ) : currentStatus === "TARDANZA" ? (
+                                  <button
+                                    type="button"
+                                    id={`btn-presence-${student.id}`}
+                                    onClick={() => handleStatusChange(student.id, "PRESENTE")}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-500 text-white shadow-xs hover:bg-amber-600 active:scale-95 transition-all cursor-pointer ring-2 ring-amber-500/20 group"
+                                    title="Estado actual: Tardanza. Haz clic para marcar Asistió"
+                                  >
+                                    <Clock className="w-4 h-4 text-white shrink-0 group-hover:scale-110 transition-transform" />
+                                    <span>Tardanza</span>
+                                  </button>
+                                ) : currentStatus === "AUSENTE" ? (
+                                  <button
+                                    type="button"
+                                    id={`btn-presence-${student.id}`}
+                                    onClick={() => handleStatusChange(student.id, "PRESENTE")}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 active:scale-95 transition-all cursor-pointer group"
+                                    title="Estado actual: Falta. Haz clic para marcar que sí asistió"
+                                  >
+                                    <span className="w-2 h-2 rounded-full bg-rose-500 group-hover:bg-emerald-500 shrink-0 transition-colors" />
+                                    <span className="group-hover:hidden">Inasistencia</span>
+                                    <span className="hidden group-hover:inline font-bold">✓ Marcar Asistió</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    id={`btn-presence-${student.id}`}
+                                    onClick={() => handleStatusChange(student.id, "PRESENTE")}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-500 text-white shadow-xs hover:bg-sky-600 active:scale-95 transition-all cursor-pointer ring-2 ring-sky-500/20 group"
+                                    title="Estado actual: Permiso. Haz clic para marcar Asistió"
+                                  >
+                                    <ShieldAlert className="w-4 h-4 text-white shrink-0 group-hover:scale-110 transition-transform" />
+                                    <span>Permiso</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </td>
 
                           {/* Detailed Segmented Selector Pills */}
                           <td className="px-5 py-3">
-                            <div className="inline-flex items-center justify-center p-0.5 bg-slate-100 rounded-xl border border-slate-200/70 shadow-2xs w-full max-w-[280px]">
-                              <button
-                                type="button"
-                                onClick={() => handleStatusChange(student.id, "PRESENTE")}
-                                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                  currentStatus === "PRESENTE"
-                                    ? "bg-white text-emerald-700 shadow-xs ring-1 ring-emerald-500/30"
-                                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
-                                }`}
-                                title="Presente"
-                              >
-                                <Check className="w-3 h-3 text-emerald-600 shrink-0" />
-                                <span>P</span>
-                              </button>
+                            {!canRecordAttendance ? (
+                              <span className="text-[11px] font-semibold text-slate-500 block text-center">
+                                Modo lectura
+                              </span>
+                            ) : (
+                              <div className="inline-flex items-center justify-center p-0.5 bg-slate-100 rounded-xl border border-slate-200/70 shadow-2xs w-full max-w-[280px]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStatusChange(student.id, "PRESENTE")}
+                                  className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                                    currentStatus === "PRESENTE"
+                                      ? "bg-white text-emerald-700 shadow-xs ring-1 ring-emerald-500/30"
+                                      : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                                  }`}
+                                  title="Presente"
+                                >
+                                  <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                  <span>P</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => handleStatusChange(student.id, "TARDANZA")}
-                                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                  currentStatus === "TARDANZA"
-                                    ? "bg-white text-amber-700 shadow-xs ring-1 ring-amber-500/30"
-                                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
-                                }`}
-                                title="Tardanza"
-                              >
-                                <Clock className="w-3 h-3 text-amber-600 shrink-0" />
-                                <span>T</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleStatusChange(student.id, "TARDANZA")}
+                                  className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                                    currentStatus === "TARDANZA"
+                                      ? "bg-white text-amber-700 shadow-xs ring-1 ring-amber-500/30"
+                                      : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                                  }`}
+                                  title="Tardanza"
+                                >
+                                  <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+                                  <span>T</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => handleStatusChange(student.id, "AUSENTE")}
-                                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                  currentStatus === "AUSENTE"
-                                    ? "bg-white text-rose-700 shadow-xs ring-1 ring-rose-500/30"
-                                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
-                                }`}
-                                title="Ausente / Inasistencia"
-                              >
-                                <X className="w-3 h-3 text-rose-600 shrink-0" />
-                                <span>A</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleStatusChange(student.id, "AUSENTE")}
+                                  className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                                    currentStatus === "AUSENTE"
+                                      ? "bg-white text-rose-700 shadow-xs ring-1 ring-rose-500/30"
+                                      : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                                  }`}
+                                  title="Ausente / Inasistencia"
+                                >
+                                  <X className="w-3 h-3 text-rose-600 shrink-0" />
+                                  <span>A</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => handleStatusChange(student.id, "PERMISO")}
-                                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                  currentStatus === "PERMISO"
-                                    ? "bg-white text-sky-700 shadow-xs ring-1 ring-sky-500/30"
-                                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
-                                }`}
-                                title="Permiso / Justificado"
-                              >
-                                <ShieldAlert className="w-3 h-3 text-sky-600 shrink-0" />
-                                <span>J</span>
-                              </button>
-                            </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleStatusChange(student.id, "PERMISO")}
+                                  className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                                    currentStatus === "PERMISO"
+                                      ? "bg-white text-sky-700 shadow-xs ring-1 ring-sky-500/30"
+                                      : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                                  }`}
+                                  title="Permiso / Justificado"
+                                >
+                                  <ShieldAlert className="w-3 h-3 text-sky-600 shrink-0" />
+                                  <span>J</span>
+                                </button>
+                              </div>
+                            )}
                           </td>
 
                           {/* Remarks */}
                           <td className="px-5 py-3">
-                            <input
-                              type="text"
-                              value={currentRemarks}
-                              onChange={(e) => handleRemarksChange(student.id, e.target.value)}
-                              placeholder="Motivo u observación..."
-                              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500/30 focus:border-[#1890ff] transition-colors"
-                            />
+                            {!canRecordAttendance ? (
+                              <span className="text-xs text-slate-600">
+                                {currentRemarks || "Sin observaciones"}
+                              </span>
+                            ) : (
+                              <input
+                                type="text"
+                                value={currentRemarks}
+                                onChange={(e) => handleRemarksChange(student.id, e.target.value)}
+                                placeholder="Motivo u observación..."
+                                className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500/30 focus:border-[#1890ff] transition-colors"
+                              />
+                            )}
                           </td>
                         </tr>
                       );

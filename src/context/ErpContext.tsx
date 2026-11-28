@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   supabase,
+  createIsolatedAuthClient,
+  normalizeToErpRole,
   generateUuid,
   asUuidOrNull,
   clampStr,
@@ -42,11 +44,30 @@ import {
   InfirmaryAttention,
   PsychopedagogyCase,
   SiagieOfficialReport,
+  ErpUserRole,
+  SystemUserProfile,
 } from "../types";
 import { useSchoolDatabase } from "../lib/db";
 import { useAuth } from "./AuthContext";
 
 export interface ErpContextType {
+  // --- RBAC & GESTIÓN DE USUARIOS (public.users) ---
+  userRole: ErpUserRole;
+  sessionUserRole: ErpUserRole;
+  displayName: string;
+  userProfile: SystemUserProfile | null;
+  isRoleLoading: boolean;
+  systemUsers: SystemUserProfile[];
+  isUsersLoading: boolean;
+  refreshSystemUsers: () => Promise<void>;
+  createSystemUser: (data: {
+    displayName: string;
+    email: string;
+    password: string;
+    role: ErpUserRole;
+  }) => Promise<{ user: SystemUserProfile | null; needsEmailConfirmation: boolean }>;
+  updateSystemUserRole: (userId: string, role: ErpUserRole) => Promise<void>;
+
   // --- TESORERÍA / FINANZAS ---
   studentFees: StudentFee[];
   paymentReceipts: PaymentReceipt[];
@@ -147,7 +168,15 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addStudent,
     logAction,
   } = useSchoolDatabase();
-  const { currentUser, isRealAdmin } = useAuth();
+  const { currentUser, isRealAdmin, isSimulating } = useAuth();
+
+  // --- RBAC Session Profile loaded from public.users ---
+  const [userProfile, setUserProfile] = useState<SystemUserProfile | null>(null);
+  const [sessionUserRole, setSessionUserRole] = useState<ErpUserRole>("estudiante");
+  const [profileDisplayName, setProfileDisplayName] = useState<string>("");
+  const [isRoleLoading, setIsRoleLoading] = useState<boolean>(false);
+  const [systemUsers, setSystemUsers] = useState<SystemUserProfile[]>([]);
+  const [isUsersLoading, setIsUsersLoading] = useState<boolean>(false);
 
   const [studentFees, setStudentFees] = useState<StudentFee[]>([]);
   const [paymentReceipts, setPaymentReceipts] = useState<PaymentReceipt[]>([]);
@@ -166,6 +195,255 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [catalogLoaded, setCatalogLoaded] = useState<boolean>(false);
   const seededCatalogRef = useRef<boolean>(false);
   const refreshTimerRef = useRef<number | null>(null);
+
+  // 1. Load active user role & display_name directly from public.users by id
+  useEffect(() => {
+    if (!supabaseUser?.id) {
+      setUserProfile(null);
+      setSessionUserRole("estudiante");
+      setProfileDisplayName("");
+      setIsRoleLoading(false);
+      setSystemUsers([]);
+      return;
+    }
+
+    let cancelled = false;
+    setIsRoleLoading(true);
+
+    const fetchActiveUserRole = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("users")
+          .select("id, email, display_name, role, created_at, updated_at")
+          .eq("id", supabaseUser.id)
+          .maybeSingle();
+
+        if (cancelled) return;
+
+        if (!error && data) {
+          const normalizedRole = normalizeToErpRole(data.role);
+          const resolvedName =
+            (data.display_name && String(data.display_name).trim()) ||
+            (supabaseUser.user_metadata?.display_name as string) ||
+            (supabaseUser.user_metadata?.full_name as string) ||
+            (supabaseUser.email ? supabaseUser.email.split("@")[0] : "Usuario");
+
+          setUserProfile({
+            id: data.id,
+            email: data.email || supabaseUser.email || "",
+            display_name: resolvedName,
+            role: normalizedRole,
+            created_at: data.created_at,
+            updated_at: data.updated_at,
+          });
+          setSessionUserRole(normalizedRole);
+          setProfileDisplayName(resolvedName);
+        } else {
+          const fallbackRole = normalizeToErpRole(
+            supabaseUser.user_metadata?.role || currentUser.role
+          );
+          const fallbackName =
+            (supabaseUser.user_metadata?.display_name as string) ||
+            (supabaseUser.user_metadata?.full_name as string) ||
+            currentUser.name ||
+            (supabaseUser.email ? supabaseUser.email.split("@")[0] : "Usuario");
+
+          setUserProfile({
+            id: supabaseUser.id,
+            email: supabaseUser.email || "",
+            display_name: fallbackName,
+            role: fallbackRole,
+          });
+          setSessionUserRole(fallbackRole);
+          setProfileDisplayName(fallbackName);
+        }
+      } catch (err) {
+        console.warn("ErpContext public.users fetch notice:", err);
+      } finally {
+        if (!cancelled) setIsRoleLoading(false);
+      }
+    };
+
+    fetchActiveUserRole();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabaseUser?.id, supabaseUser?.email, supabaseUser?.user_metadata, authVersion, currentUser.role, currentUser.name]);
+
+  // Effective role & display_name (respects admin profile preview if active)
+  const userRole: ErpUserRole = useMemo(() => {
+    if (isSimulating) {
+      return normalizeToErpRole(currentUser.role);
+    }
+    return userProfile?.role || normalizeToErpRole(currentUser.role);
+  }, [isSimulating, currentUser.role, userProfile?.role]);
+
+  const displayName: string = useMemo(() => {
+    if (isSimulating) {
+      return currentUser.name;
+    }
+    return profileDisplayName || currentUser.name;
+  }, [isSimulating, profileDisplayName, currentUser.name]);
+
+  const refreshSystemUsers = useCallback(async () => {
+    if (!supabaseUser?.id || !isRealAdmin) {
+      setSystemUsers([]);
+      return;
+    }
+    setIsUsersLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("users")
+        .select("id, email, display_name, role, created_at, updated_at")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.warn("No se pudo listar public.users:", error.message);
+        return;
+      }
+
+      const mapped: SystemUserProfile[] = (data || []).map((row: any) => ({
+        id: row.id,
+        email: row.email || "",
+        display_name: row.display_name || (row.email ? row.email.split("@")[0] : "Usuario"),
+        role: normalizeToErpRole(row.role),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      }));
+      setSystemUsers(mapped);
+    } catch (err) {
+      console.warn("refreshSystemUsers notice:", err);
+    } finally {
+      setIsUsersLoading(false);
+    }
+  }, [supabaseUser?.id, isRealAdmin]);
+
+  useEffect(() => {
+    if (isAuthReady && supabaseUser?.id && isEmailVerified && isRealAdmin) {
+      refreshSystemUsers();
+    }
+  }, [isAuthReady, supabaseUser?.id, isEmailVerified, isRealAdmin, refreshSystemUsers]);
+
+  const createSystemUser = useCallback(
+    async (data: {
+      displayName: string;
+      email: string;
+      password: string;
+      role: ErpUserRole;
+    }): Promise<{ user: SystemUserProfile | null; needsEmailConfirmation: boolean }> => {
+      if (!isRealAdmin || currentUser.role !== "admin") {
+        throw new Error("Solo el Administrador puede registrar nuevos usuarios del sistema.");
+      }
+
+      const cleanName = clampStr(data.displayName, 160);
+      const cleanEmail = clampStr(data.email, 160).toLowerCase();
+      const selectedRole: ErpUserRole = normalizeToErpRole(data.role);
+
+      if (!cleanName || cleanName.length < 2) {
+        throw new Error("Ingrese el nombre completo del usuario.");
+      }
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        throw new Error("Ingrese un correo electrónico válido.");
+      }
+      if (!data.password || data.password.length < 6) {
+        throw new Error("La contraseña debe tener al menos 6 caracteres.");
+      }
+
+      // Use isolated client so admin's active session is never replaced by signUp()
+      const isolatedClient = createIsolatedAuthClient();
+      const { data: signUpData, error: signUpErr } = await isolatedClient.auth.signUp({
+        email: cleanEmail,
+        password: data.password,
+        options: {
+          data: {
+            role: selectedRole,
+            display_name: cleanName,
+          },
+        },
+      });
+
+      if (signUpErr) {
+        const msg = (signUpErr.message || "").toLowerCase();
+        if (msg.includes("already registered") || msg.includes("already exists")) {
+          throw new Error("Ya existe un usuario registrado con ese correo electrónico.");
+        }
+        if (msg.includes("database error saving new user")) {
+          throw new Error(
+            "Error en el trigger de Supabase al guardar el rol en public.users. Verifique que la restricción CHECK de public.users acepte 'admin', 'docente', 'estudiante' y 'apoderado'."
+          );
+        }
+        throw formatSupabaseError(signUpErr, "auth.signUp");
+      }
+
+      const createdAuthUser = signUpData.user;
+      let createdProfile: SystemUserProfile | null = null;
+
+      if (createdAuthUser?.id) {
+        createdProfile = {
+          id: createdAuthUser.id,
+          email: cleanEmail,
+          display_name: cleanName,
+          role: selectedRole,
+          created_at: createdAuthUser.created_at || new Date().toISOString(),
+        };
+
+        // Ensure public.users reflects the new user in case the trigger uses a deferred write
+        await supabase.from("users").upsert(
+          {
+            id: createdAuthUser.id,
+            email: cleanEmail,
+            display_name: cleanName,
+            role: selectedRole,
+          },
+          { onConflict: "id" }
+        );
+      }
+
+      await refreshSystemUsers();
+      await logAction(
+        "CREAR",
+        "Usuarios",
+        `Se registró usuario ${cleanName} (${cleanEmail}) con rol "${selectedRole}".`,
+        createdAuthUser?.id
+      );
+
+      return {
+        user: createdProfile,
+        needsEmailConfirmation: !signUpData.session,
+      };
+    },
+    [isRealAdmin, currentUser.role, refreshSystemUsers, logAction]
+  );
+
+  const updateSystemUserRole = useCallback(
+    async (userId: string, role: ErpUserRole) => {
+      if (!isRealAdmin || currentUser.role !== "admin") {
+        throw new Error("Solo el Administrador puede modificar roles de usuarios.");
+      }
+      if (supabaseUser?.id && userId === supabaseUser.id && role !== "admin") {
+        throw new Error("No puede degradar su propio rol de Administrador activo.");
+      }
+
+      const normalizedRole = normalizeToErpRole(role);
+      const { error } = await supabase
+        .from("users")
+        .update({ role: normalizedRole })
+        .eq("id", userId);
+
+      if (error) throw formatSupabaseError(error, "users");
+
+      setSystemUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, role: normalizedRole } : u))
+      );
+      await logAction(
+        "EDITAR",
+        "Usuarios",
+        `Se actualizó el rol del usuario (${userId}) a "${normalizedRole}".`,
+        userId
+      );
+    },
+    [isRealAdmin, currentUser.role, supabaseUser?.id, logAction]
+  );
 
   const requireUid = useCallback(() => {
     if (!supabaseUser?.id) {
@@ -1614,6 +1892,17 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const value = useMemo<ErpContextType>(
     () => ({
+      userRole,
+      sessionUserRole,
+      displayName,
+      userProfile,
+      isRoleLoading,
+      systemUsers,
+      isUsersLoading,
+      refreshSystemUsers,
+      createSystemUser,
+      updateSystemUserRole,
+
       studentFees,
       paymentReceipts,
       schoolExpenses,
@@ -1668,6 +1957,16 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       generateSiagieNomina,
     }),
     [
+      userRole,
+      sessionUserRole,
+      displayName,
+      userProfile,
+      isRoleLoading,
+      systemUsers,
+      isUsersLoading,
+      refreshSystemUsers,
+      createSystemUser,
+      updateSystemUserRole,
       studentFees,
       paymentReceipts,
       schoolExpenses,

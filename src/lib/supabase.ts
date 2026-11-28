@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import type { ErpUserRole, UserRole } from "../types";
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = "henrrycamposdj@gmail.com";
 
@@ -26,6 +27,78 @@ export const supabase = createClient(
     },
   }
 );
+
+/**
+ * Secondary non-persisting Supabase client used when an Admin registers a new user
+ * via supabase.auth.signUp() so the admin's active browser session is never overwritten.
+ */
+export function createIsolatedAuthClient() {
+  return createClient(
+    supabaseUrl || "https://invalid.supabase.co",
+    supabaseKey || "missing-publishable-key",
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: "sigre-admin-user-provisioning",
+      },
+    }
+  );
+}
+
+/**
+ * Normalizes any role string from public.users (Spanish or English) to ErpUserRole.
+ */
+export function normalizeToErpRole(raw: unknown): ErpUserRole {
+  const clean = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (clean === "admin" || clean === "administrador" || clean === "director") {
+    return "admin";
+  }
+  if (clean === "docente" || clean === "teacher" || clean === "profesor") {
+    return "docente";
+  }
+  if (clean === "apoderado" || clean === "guardian" || clean === "padre" || clean === "tutor") {
+    return "apoderado";
+  }
+  if (clean === "estudiante" || clean === "student" || clean === "alumno") {
+    return "estudiante";
+  }
+  return "estudiante";
+}
+
+/**
+ * Normalizes any role string (Spanish or English) to internal UserRole used by views.
+ */
+export function normalizeToUserRole(raw: unknown): UserRole {
+  const erpRole = normalizeToErpRole(raw);
+  switch (erpRole) {
+    case "admin":
+      return "admin";
+    case "docente":
+      return "teacher";
+    case "apoderado":
+      return "guardian";
+    case "estudiante":
+    default:
+      return "student";
+  }
+}
+
+export function getErpRoleLabel(role: ErpUserRole | UserRole): string {
+  const normalized = normalizeToErpRole(role);
+  switch (normalized) {
+    case "admin":
+      return "Administrador";
+    case "docente":
+      return "Docente";
+    case "apoderado":
+      return "Apoderado";
+    case "estudiante":
+    default:
+      return "Estudiante";
+  }
+}
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -1,5 +1,16 @@
 export type UserRole = 'admin' | 'teacher' | 'guardian' | 'student';
 
+export type ErpUserRole = 'admin' | 'docente' | 'estudiante' | 'apoderado';
+
+export interface SystemUserProfile {
+  id: string;
+  email: string;
+  display_name: string;
+  role: ErpUserRole;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export type EducationalLevel = 'Inicial' | 'Primaria' | 'Secundaria';
 
 export type StudentStatus = 'Activo' | 'Trasladado' | 'Retirado' | 'Egresado';
@@ -277,7 +288,9 @@ export interface AuditLog {
     | 'RRHH'
     | 'Logística'
     | 'Bienestar'
-    | 'SIAGIE';
+    | 'SIAGIE'
+    | 'Usuarios'
+    | 'Observaciones';
   description: string;
   recordId?: string;
   timestamp: string;

@@ -18,7 +18,7 @@ import {
 
 export const AnnouncementsView: React.FC = () => {
   const { announcements, addAnnouncement } = useSchoolDatabase();
-  const { currentUser, canManageAcademics } = useAuth();
+  const { currentUser, isAdmin, isReadOnlyRole } = useAuth();
   const { showToast } = useToast();
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -45,6 +45,9 @@ export const AnnouncementsView: React.FC = () => {
   const forTeachersCount = announcements.filter((a) => a.targetRole === "teacher" || a.targetRole === "all").length;
 
   const filteredAnnouncements = announcements.filter((a) => {
+    if (isReadOnlyRole && a.targetRole !== "all" && a.targetRole !== currentUser.role) {
+      return false;
+    }
     const q = searchTerm.toLowerCase();
     const matchQ =
       !q || a.title.toLowerCase().includes(q) || a.content.toLowerCase().includes(q);
@@ -87,13 +90,20 @@ export const AnnouncementsView: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Megaphone className="w-5 h-5 text-[#1890ff]" /> Circulares y Comunicados Institucionales
+            {isReadOnlyRole && (
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold uppercase border border-slate-200">
+                Solo Lectura
+              </span>
+            )}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Publicación de avisos oficiales, cronogramas de exámenes y reuniones generales.
+            {isReadOnlyRole
+              ? "Avisos oficiales, cronogramas escolares y comunicados dirigidos a tu perfil."
+              : "Publicación de avisos oficiales, cronogramas de exámenes y reuniones generales."}
           </p>
         </div>
 
-        {canManageAcademics && (
+        {isAdmin && (
           <button
             id="btn-new-announcement"
             onClick={() => setIsModalOpen(true)}
@@ -191,7 +201,7 @@ export const AnnouncementsView: React.FC = () => {
                   : "No se encontraron comunicados con los criterios de búsqueda."}
               </p>
             </div>
-            {canManageAcademics && announcements.length === 0 && (
+            {isAdmin && announcements.length === 0 && (
               <button
                 onClick={() => setIsModalOpen(true)}
                 className="mt-2 px-3.5 py-2 text-xs font-semibold text-white bg-[#1890ff] hover:bg-blue-600 rounded-lg shadow-xs transition-all flex items-center gap-2 cursor-pointer"

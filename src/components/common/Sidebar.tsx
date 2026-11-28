@@ -1,9 +1,12 @@
 import React, { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { useErp } from "../../context/ErpContext";
+import { getErpRoleLabel } from "../../lib/supabase";
 import {
   LayoutDashboard,
   Users,
   UserCheck,
+  UserCog,
   GraduationCap,
   Layers,
   FileCheck2,
@@ -11,6 +14,7 @@ import {
   FileText,
   Award,
   Clock,
+  ClipboardList,
   Megaphone,
   BarChart3,
   ShieldCheck,
@@ -37,6 +41,7 @@ export type NavTab =
   | "wellness"
   | "siagie"
   | "guardian_portal"
+  | "users"
   | "students"
   | "guardians"
   | "teachers"
@@ -46,6 +51,7 @@ export type NavTab =
   | "justifications"
   | "grades"
   | "schedules"
+  | "observations"
   | "announcements"
   | "reports"
   | "audit"
@@ -78,63 +84,103 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose,
 }) => {
   const { currentUser } = useAuth();
-  const role = currentUser?.role || "admin";
+  const { userRole, displayName } = useErp();
+  const role = currentUser?.role || "student";
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-
-  const roleLabels: Record<string, string> = {
-    admin: "Administrador",
-    teacher: "Docente",
-    guardian: "Apoderado",
-    student: "Estudiante",
-  };
 
   const toggleGroup = (title: string) => {
     setCollapsedGroups((prev) => ({ ...prev, [title]: !prev[title] }));
   };
 
+  const isFamilyRole = role === "student" || role === "guardian";
+  const isTeacherRole = role === "teacher";
+
   const navGroups: NavGroup[] = [
     {
-      title: "Principal",
+      title: isFamilyRole ? "Portal Académico" : "Principal",
       items: [
-        { id: "dashboard", label: "Panel Principal", icon: LayoutDashboard, roles: ["admin", "teacher", "guardian", "student"] },
-        { id: "guardian_portal", label: "Portal Apoderados", icon: Home, roles: ["guardian", "admin"], badge: "Familia" },
+        {
+          id: "dashboard",
+          label: isTeacherRole ? "Dashboard" : "Panel Principal",
+          icon: LayoutDashboard,
+          roles: ["admin", "teacher"],
+        },
+        {
+          id: "guardian_portal",
+          label: isFamilyRole ? "Portal Académico" : "Portal Apoderados",
+          icon: Home,
+          roles: ["admin", "guardian", "student"],
+          badge: isFamilyRole ? "Solo Lectura" : "Familia",
+        },
       ],
     },
     {
-      title: "Módulos ERP Escolar",
+      title: "Dirección & ERP Escolar",
       items: [
-        { id: "treasury", label: "Tesorería & Facturación", icon: Receipt, roles: ["admin"], badge: "Finanzas" },
+        { id: "treasury", label: "Tesorería & Pagos", icon: Receipt, roles: ["admin"], badge: "Finanzas" },
         { id: "admissions", label: "Admisión & Prematrícula", icon: UserPlus, roles: ["admin"], badge: "2026" },
-        { id: "hr", label: "Recursos Humanos & Nómina", icon: Briefcase, roles: ["admin"] },
-        { id: "logistics", label: "Logística & Biblioteca", icon: Boxes, roles: ["admin", "teacher"] },
-        { id: "wellness", label: "Tópico & Bienestar", icon: HeartPulse, roles: ["admin", "teacher"] },
+        { id: "hr", label: "Planillas & RRHH", icon: Briefcase, roles: ["admin"] },
+        { id: "logistics", label: "Logística & Biblioteca", icon: Boxes, roles: ["admin"] },
+        { id: "wellness", label: "Tópico & Bienestar", icon: HeartPulse, roles: ["admin"] },
         { id: "siagie", label: "SIAGIE & MINEDU", icon: FileSpreadsheet, roles: ["admin"], badge: "Oficial" },
       ],
     },
     {
-      title: "Gestión Institucional",
+      title: isTeacherRole ? "Gestión Docente" : "Gestión Institucional",
       items: [
-        { id: "students", label: "Alumnos", icon: Users, roles: ["admin", "teacher"] },
-        { id: "guardians", label: "Padres y Tutores", icon: UserCheck, roles: ["admin", "teacher"] },
+        { id: "users", label: "Gestión de Usuarios", icon: UserCog, roles: ["admin"], badge: "RBAC" },
+        { id: "students", label: "Alumnos", icon: Users, roles: ["admin"] },
+        { id: "guardians", label: "Padres y Tutores", icon: UserCheck, roles: ["admin"] },
         { id: "teachers", label: "Docentes", icon: GraduationCap, roles: ["admin"] },
-        { id: "academics", label: "Grados y Cursos", icon: Layers, roles: ["admin", "teacher"] },
-        { id: "enrollment", label: "Matrículas", icon: FileCheck2, roles: ["admin", "teacher"] },
+        {
+          id: "academics",
+          label: isTeacherRole ? "Mis Cursos" : "Grados y Cursos",
+          icon: Layers,
+          roles: ["admin", "teacher"],
+        },
+        { id: "enrollment", label: "Matrículas", icon: FileCheck2, roles: ["admin"] },
       ],
     },
     {
-      title: "Control & Registro",
+      title: isFamilyRole ? "Seguimiento Académico" : "Control & Registro",
       items: [
-        { id: "attendance", label: "Control de Asistencia", icon: CalendarCheck, roles: ["admin", "teacher", "guardian", "student"] },
-        { id: "justifications", label: "Justificaciones", icon: FileText, roles: ["admin", "teacher", "guardian", "student"] },
-        { id: "grades", label: "Calificaciones", icon: Award, roles: ["admin", "teacher", "guardian", "student"] },
-        { id: "schedules", label: "Horarios", icon: Clock, roles: ["admin", "teacher", "guardian", "student"] },
+        {
+          id: "attendance",
+          label: isFamilyRole ? "Mis Asistencias" : isTeacherRole ? "Asistencias" : "Control de Asistencia",
+          icon: CalendarCheck,
+          roles: ["admin", "teacher", "guardian", "student"],
+        },
+        { id: "justifications", label: "Justificaciones", icon: FileText, roles: ["admin"] },
+        {
+          id: "grades",
+          label: isFamilyRole ? "Mis Notas" : isTeacherRole ? "Calificaciones (Notas)" : "Calificaciones",
+          icon: Award,
+          roles: ["admin", "teacher", "guardian", "student"],
+        },
+        {
+          id: "schedules",
+          label: isFamilyRole ? "Horario" : "Horarios",
+          icon: Clock,
+          roles: ["admin", "teacher", "guardian", "student"],
+        },
+        {
+          id: "observations",
+          label: "Observaciones",
+          icon: ClipboardList,
+          roles: ["admin", "teacher"],
+        },
       ],
     },
     {
       title: "Comunicación & Reportes",
       items: [
-        { id: "announcements", label: "Comunicados", icon: Megaphone, roles: ["admin", "teacher", "guardian", "student"] },
-        { id: "reports", label: "Reportes & Boletas", icon: BarChart3, roles: ["admin", "teacher", "guardian", "student"] },
+        {
+          id: "announcements",
+          label: "Comunicados",
+          icon: Megaphone,
+          roles: ["admin", "guardian", "student"],
+        },
+        { id: "reports", label: "Reportes & Boletas", icon: BarChart3, roles: ["admin"] },
       ],
     },
     {
@@ -180,12 +226,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      {/* Role Badge Banner */}
-      <div className="px-5 py-2 bg-[#000c17]/50 border-b border-slate-800/40 flex items-center justify-between text-[11px]">
-        <span className="text-slate-400 font-medium">Rol Activo</span>
-        <span className="font-bold text-sky-400 bg-sky-950/70 border border-sky-800/50 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider">
-          {roleLabels[role] || role}
-        </span>
+      {/* Role & Active User Badge Banner */}
+      <div className="px-5 py-2.5 bg-[#000c17]/50 border-b border-slate-800/40 space-y-1">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-slate-400 font-medium">Rol Activo</span>
+          <span className="font-bold text-sky-400 bg-sky-950/70 border border-sky-800/50 px-2 py-0.5 rounded text-[10px] uppercase tracking-wider">
+            {getErpRoleLabel(userRole)}
+          </span>
+        </div>
+        {displayName && (
+          <p className="text-[11px] text-slate-300 font-semibold truncate">{displayName}</p>
+        )}
       </div>
 
       {/* Navigation Group Items */}
@@ -250,7 +301,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Footer Info */}
       <div className="p-4 border-t border-slate-800/60 bg-[#000c17]/60 text-[11px] text-slate-400 shrink-0">
         <div className="flex items-center justify-between">
-          <span>ERP Completo 2026</span>
+          <span>ERP Escolar 2026</span>
           <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Activo
           </span>
@@ -261,7 +312,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Sidebar: Permanent Flex Column */}
+      {/* Desktop Sidebar */}
       <aside
         id="app-sidebar-desktop"
         className="hidden lg:flex w-64 shrink-0 h-full flex-col border-r border-slate-800 z-20"
@@ -272,14 +323,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Mobile Drawer Overlay */}
       {isOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          {/* Backdrop */}
           <div
             className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs transition-opacity"
             onClick={onClose}
             aria-hidden="true"
           />
-
-          {/* Drawer */}
           <aside
             id="app-sidebar-mobile"
             className="relative z-50 w-72 max-w-[85vw] h-full shadow-2xl animate-in slide-in-from-left duration-200"
@@ -291,4 +339,3 @@ export const Sidebar: React.FC<SidebarProps> = ({
     </>
   );
 };
-

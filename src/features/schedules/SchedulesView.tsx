@@ -34,7 +34,7 @@ export const SchedulesView: React.FC = () => {
     addSchedule,
     deleteSchedule,
   } = useSchoolDatabase();
-  const { canManageAcademics } = useAuth();
+  const { isAdmin, canDeleteGlobal, isReadOnlyRole } = useAuth();
   const { showToast } = useToast();
 
   const [selectedSectionId, setSelectedSectionId] = useState(sections[0]?.id || "");
@@ -86,14 +86,20 @@ export const SchedulesView: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Clock className="w-5 h-5 text-[#1890ff]" /> Horarios de Clases y Asignación de Aulas
+            <Clock className="w-5 h-5 text-[#1890ff]" />{" "}
+            {isReadOnlyRole ? "Mi Horario Escolar" : "Horarios de Clases y Asignación de Aulas"}
+            {isReadOnlyRole && (
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold uppercase border border-slate-200">
+                Solo Lectura
+              </span>
+            )}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Malla horaria semanal interactiva por sección y docente responsable.
           </p>
         </div>
 
-        {canManageAcademics && (
+        {isAdmin && (
           <button
             id="btn-add-schedule-slot"
             onClick={() => setIsModalOpen(true)}
@@ -255,7 +261,7 @@ export const SchedulesView: React.FC = () => {
                                 <span className="font-bold text-slate-900 text-[11px] truncate flex-1 ml-1">
                                   {course.name}
                                 </span>
-                                {canManageAcademics && (
+                                {canDeleteGlobal && (
                                   <button
                                     onClick={() => deleteSchedule(scheduleItem.id)}
                                     className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer"

@@ -22,10 +22,12 @@ import { AttendanceView } from "./features/attendance/AttendanceView";
 import { JustificationsView } from "./features/justifications/JustificationsView";
 import { GradesView } from "./features/grades/GradesView";
 import { SchedulesView } from "./features/schedules/SchedulesView";
+import { ObservationsView } from "./features/observations/ObservationsView";
 import { AnnouncementsView } from "./features/announcements/AnnouncementsView";
 import { ReportsView } from "./features/reports/ReportsView";
 import { AuditView } from "./features/audit/AuditView";
 import { SettingsView } from "./features/settings/SettingsView";
+import { UsersManagementView } from "./features/users/UsersManagementView";
 
 // ERP Views
 import { TreasuryView } from "./features/treasury/TreasuryView";
@@ -37,39 +39,55 @@ import { SiagieExportView } from "./features/siagie/SiagieExportView";
 import { GuardianPortalView } from "./features/guardian_portal/GuardianPortalView";
 
 const TAB_ALLOWED_ROLES: Record<NavTab, UserRole[]> = {
-  dashboard: ["admin", "teacher", "guardian", "student"],
-  guardian_portal: ["guardian", "admin"],
+  // Admin + Docente
+  dashboard: ["admin", "teacher"],
+  academics: ["admin", "teacher"],
+  observations: ["admin", "teacher"],
+
+  // Portal Académico (Estudiante / Apoderado + Admin)
+  guardian_portal: ["admin", "guardian", "student"],
+  announcements: ["admin", "guardian", "student"],
+
+  // Shared Academic Views (Read-only for Estudiante / Apoderado)
+  attendance: ["admin", "teacher", "guardian", "student"],
+  grades: ["admin", "teacher", "guardian", "student"],
+  schedules: ["admin", "teacher", "guardian", "student"],
+
+  // Admin-only ERP & Institutional Modules
   treasury: ["admin"],
   admissions: ["admin"],
   hr: ["admin"],
-  logistics: ["admin", "teacher"],
-  wellness: ["admin", "teacher"],
+  logistics: ["admin"],
+  wellness: ["admin"],
   siagie: ["admin"],
-  students: ["admin", "teacher"],
-  guardians: ["admin", "teacher"],
+  users: ["admin"],
+  students: ["admin"],
+  guardians: ["admin"],
   teachers: ["admin"],
-  academics: ["admin", "teacher"],
-  enrollment: ["admin", "teacher"],
-  attendance: ["admin", "teacher", "guardian", "student"],
-  justifications: ["admin", "teacher", "guardian", "student"],
-  grades: ["admin", "teacher", "guardian", "student"],
-  schedules: ["admin", "teacher", "guardian", "student"],
-  announcements: ["admin", "teacher", "guardian", "student"],
-  reports: ["admin", "teacher", "guardian", "student"],
+  enrollment: ["admin"],
+  justifications: ["admin"],
+  reports: ["admin"],
   audit: ["admin"],
   settings: ["admin"],
 };
 
+const getDefaultTabForRole = (role: UserRole): NavTab => {
+  if (role === "guardian" || role === "student") {
+    return "guardian_portal";
+  }
+  return "dashboard";
+};
+
 const MainAppLayout: React.FC = () => {
   const { currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
+  const [activeTab, setActiveTab] = useState<NavTab>(() => getDefaultTabForRole(currentUser.role));
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
 
   useEffect(() => {
     const allowed = TAB_ALLOWED_ROLES[activeTab] || ["admin"];
     if (!allowed.includes(currentUser.role)) {
-      setActiveTab(currentUser.role === "guardian" ? "guardian_portal" : "dashboard");
+      setActiveTab(getDefaultTabForRole(currentUser.role));
     }
   }, [activeTab, currentUser.role]);
 
@@ -103,7 +121,7 @@ const MainAppLayout: React.FC = () => {
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-100/90">
           <div className="max-w-7xl mx-auto space-y-6">
             <ErrorBoundary key={activeTab} sectionName="este módulo">
-              {activeTab === "dashboard" && <DashboardView onNavigate={handleNavigate} />}
+              {activeTab === "dashboard" && canAccess("dashboard") && <DashboardView onNavigate={handleNavigate} />}
               {activeTab === "guardian_portal" && canAccess("guardian_portal") && <GuardianPortalView />}
 
               {/* ERP Modules */}
@@ -113,6 +131,7 @@ const MainAppLayout: React.FC = () => {
               {activeTab === "logistics" && canAccess("logistics") && <LogisticsView />}
               {activeTab === "wellness" && canAccess("wellness") && <WellnessView />}
               {activeTab === "siagie" && canAccess("siagie") && <SiagieExportView />}
+              {activeTab === "users" && canAccess("users") && <UsersManagementView />}
 
               {/* Core Academic Modules */}
               {activeTab === "students" && canAccess("students") && <StudentsView />}
@@ -124,6 +143,7 @@ const MainAppLayout: React.FC = () => {
               {activeTab === "justifications" && canAccess("justifications") && <JustificationsView />}
               {activeTab === "grades" && canAccess("grades") && <GradesView />}
               {activeTab === "schedules" && canAccess("schedules") && <SchedulesView />}
+              {activeTab === "observations" && canAccess("observations") && <ObservationsView />}
               {activeTab === "announcements" && canAccess("announcements") && <AnnouncementsView />}
               {activeTab === "reports" && canAccess("reports") && <ReportsView />}
               {activeTab === "audit" && canAccess("audit") && <AuditView />}

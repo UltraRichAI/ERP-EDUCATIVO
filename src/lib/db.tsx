@@ -198,6 +198,9 @@ export interface SchoolDatabaseContextType extends SchoolDatabaseState {
   addAnnouncement: (announcement: Omit<Announcement, "id" | "publishedAt">, explicitTeacherId?: string) => Promise<Announcement>;
   deleteAnnouncement: (id: string) => Promise<void>;
 
+  addObservation: (observation: Omit<StudentObservation, "id">) => Promise<StudentObservation>;
+  deleteObservation: (id: string) => Promise<void>;
+
   updateInstitution: (data: Partial<Institution>) => Promise<void>;
 
   logAction: (
@@ -2054,6 +2057,51 @@ export const SchoolDatabaseProvider: React.FC<{ children: React.ReactNode }> = (
     [requireUid, rawInstitutions, activeTeacherId, getTeacherEmail, logAction]
   );
 
+  const addObservation = useCallback(
+    async (observation: Omit<StudentObservation, "id">): Promise<StudentObservation> => {
+      const uid = requireUid();
+      const effectiveTeacherId = asUuidOrNull(observation.teacherId || activeTeacherId);
+      const { data: row, error: err } = await supabase
+        .from("observations")
+        .insert({
+          id: generateUuid(),
+          student_id: observation.studentId,
+          teacher_id: effectiveTeacherId,
+          date: normalizeDateOrNull(observation.date) || new Date().toISOString().split("T")[0],
+          type: observation.type || "Académico",
+          title: clampStr(observation.title, 160),
+          description: clampStr(observation.description, 1500),
+          action_taken: clampOptStr(observation.actionTaken, 500),
+          owner_uid: uid,
+        })
+        .select("*")
+        .single();
+
+      if (err) throw formatSupabaseError(err, "observations");
+      const created = rowToObservation(row);
+      setObservations((prev) => [created, ...prev]);
+      await logAction(
+        "CREAR",
+        "Observaciones",
+        `Se registró observación "${created.title}" (${created.type}).`,
+        created.id
+      );
+      return created;
+    },
+    [requireUid, activeTeacherId, logAction]
+  );
+
+  const deleteObservation = useCallback(
+    async (id: string) => {
+      requireUid();
+      const { error: err } = await supabase.from("observations").delete().eq("id", id);
+      if (err) throw formatSupabaseError(err, "observations");
+      setObservations((prev) => prev.filter((o) => o.id !== id));
+      await logAction("ELIMINAR", "Observaciones", `Se eliminó la observación (${id}).`, id);
+    },
+    [requireUid, logAction]
+  );
+
   const resetDatabaseToSeed = useCallback(async () => {
     requireUid();
     // Delete in strict FK-safe order (children -> parents)
@@ -2164,6 +2212,8 @@ export const SchoolDatabaseProvider: React.FC<{ children: React.ReactNode }> = (
       deleteSchedule,
       addAnnouncement,
       deleteAnnouncement,
+      addObservation,
+      deleteObservation,
       updateInstitution,
       logAction,
       resetDatabaseToSeed,
@@ -2236,6 +2286,8 @@ export const SchoolDatabaseProvider: React.FC<{ children: React.ReactNode }> = (
       deleteSchedule,
       addAnnouncement,
       deleteAnnouncement,
+      addObservation,
+      deleteObservation,
       updateInstitution,
       logAction,
       resetDatabaseToSeed,

@@ -20,6 +20,7 @@ import {
   Compass,
   X,
 } from "lucide-react";
+import { useErp } from "../../context/ErpContext";
 import { UserAvatar } from "./UserAvatar";
 
 interface HeaderProps {
@@ -31,25 +32,27 @@ interface HeaderProps {
 }
 
 const SEARCHABLE_MODULES: Array<{ id: NavTab; label: string; keywords: string; roles: string[] }> = [
-  { id: "dashboard", label: "Panel Principal", keywords: "inicio resumen kpi", roles: ["admin", "teacher", "guardian", "student"] },
-  { id: "guardian_portal", label: "Portal Apoderados", keywords: "familia padres hijos carnet", roles: ["guardian", "admin"] },
-  { id: "treasury", label: "Tesorería & Facturación", keywords: "caja pagos boletas facturas pensiones morosidad egresos", roles: ["admin"] },
+  { id: "dashboard", label: "Dashboard / Panel Principal", keywords: "inicio resumen kpi", roles: ["admin", "teacher"] },
+  { id: "guardian_portal", label: "Portal Académico", keywords: "familia padres hijos carnet estado cuenta recibos", roles: ["admin", "guardian", "student"] },
+  { id: "treasury", label: "Tesorería & Pagos", keywords: "caja pagos boletas facturas pensiones morosidad egresos", roles: ["admin"] },
   { id: "admissions", label: "Admisión & Prematrícula", keywords: "postulantes entrevistas vacantes", roles: ["admin"] },
-  { id: "hr", label: "Recursos Humanos & Nómina", keywords: "planilla sueldos marcacion personal", roles: ["admin"] },
-  { id: "logistics", label: "Logística & Biblioteca", keywords: "inventario activos libros prestamos almacen", roles: ["admin", "teacher"] },
-  { id: "wellness", label: "Tópico & Bienestar", keywords: "enfermeria medico psicopedagogia salud", roles: ["admin", "teacher"] },
+  { id: "hr", label: "Planillas & RRHH", keywords: "planilla sueldos marcacion personal", roles: ["admin"] },
+  { id: "logistics", label: "Logística & Biblioteca", keywords: "inventario activos libros prestamos almacen", roles: ["admin"] },
+  { id: "wellness", label: "Tópico & Bienestar", keywords: "enfermeria medico psicopedagogia salud", roles: ["admin"] },
   { id: "siagie", label: "SIAGIE & MINEDU", keywords: "nomina oficial actas ugel", roles: ["admin"] },
-  { id: "students", label: "Alumnos", keywords: "estudiantes padron dni", roles: ["admin", "teacher"] },
-  { id: "guardians", label: "Padres y Tutores", keywords: "apoderados familias", roles: ["admin", "teacher"] },
+  { id: "users", label: "Gestión de Usuarios", keywords: "usuarios roles permisos rbac cuentas", roles: ["admin"] },
+  { id: "students", label: "Alumnos", keywords: "estudiantes padron dni", roles: ["admin"] },
+  { id: "guardians", label: "Padres y Tutores", keywords: "apoderados familias", roles: ["admin"] },
   { id: "teachers", label: "Docentes", keywords: "profesores personal", roles: ["admin"] },
-  { id: "academics", label: "Grados y Cursos", keywords: "secciones aulas asignaturas", roles: ["admin", "teacher"] },
-  { id: "enrollment", label: "Matrículas", keywords: "inscripcion vacantes constancia", roles: ["admin", "teacher"] },
-  { id: "attendance", label: "Control de Asistencia", keywords: "faltas tardanzas asistencia", roles: ["admin", "teacher", "guardian", "student"] },
-  { id: "justifications", label: "Justificaciones", keywords: "permisos certificados medicos", roles: ["admin", "teacher", "guardian", "student"] },
-  { id: "grades", label: "Calificaciones", keywords: "notas bimestre competencias", roles: ["admin", "teacher", "guardian", "student"] },
-  { id: "schedules", label: "Horarios", keywords: "clases calendario semanal", roles: ["admin", "teacher", "guardian", "student"] },
-  { id: "announcements", label: "Comunicados", keywords: "avisos circulares noticias", roles: ["admin", "teacher", "guardian", "student"] },
-  { id: "reports", label: "Reportes & Boletas", keywords: "libretas pdf csv", roles: ["admin", "teacher", "guardian", "student"] },
+  { id: "academics", label: "Mis Cursos / Grados y Cursos", keywords: "cursos secciones aulas asignaturas", roles: ["admin", "teacher"] },
+  { id: "enrollment", label: "Matrículas", keywords: "inscripcion vacantes constancia", roles: ["admin"] },
+  { id: "attendance", label: "Asistencias", keywords: "faltas tardanzas asistencia mis asistencias", roles: ["admin", "teacher", "guardian", "student"] },
+  { id: "justifications", label: "Justificaciones", keywords: "permisos certificados medicos", roles: ["admin"] },
+  { id: "grades", label: "Calificaciones / Mis Notas", keywords: "notas bimestre competencias", roles: ["admin", "teacher", "guardian", "student"] },
+  { id: "schedules", label: "Horarios", keywords: "clases calendario semanal horario", roles: ["admin", "teacher", "guardian", "student"] },
+  { id: "observations", label: "Observaciones", keywords: "conducta meritos seguimiento notas aula", roles: ["admin", "teacher"] },
+  { id: "announcements", label: "Comunicados", keywords: "avisos circulares noticias", roles: ["admin", "guardian", "student"] },
+  { id: "reports", label: "Reportes & Boletas", keywords: "libretas pdf csv", roles: ["admin"] },
   { id: "audit", label: "Historial de Auditoría", keywords: "logs trazabilidad seguridad", roles: ["admin"] },
   { id: "settings", label: "Configuración I.E.", keywords: "colegio logo ugel codigo modular", roles: ["admin"] },
 ];
@@ -68,6 +71,8 @@ export const Header: React.FC<HeaderProps> = ({
     availableUsers,
     logout,
   } = useAuth();
+  const { displayName: erpDisplayName } = useErp();
+  const activeDisplayName = erpDisplayName || currentUser.name;
   const {
     institution,
     academicPeriods,
@@ -179,7 +184,7 @@ export const Header: React.FC<HeaderProps> = ({
         (m.label.toLowerCase().includes(q) || m.keywords.includes(q))
     ).slice(0, 4);
 
-    const canSearchDirectory = currentUser.role === "admin" || currentUser.role === "teacher";
+    const canSearchDirectory = currentUser.role === "admin";
 
     const matchedStudents = canSearchDirectory
       ? students
@@ -527,9 +532,9 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             className="flex items-center gap-2 p-1 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
           >
-            <UserAvatar name={currentUser.name} role={currentUser.role} size="md" />
+            <UserAvatar name={activeDisplayName} role={currentUser.role} size="md" />
             <span className="font-bold text-xs text-slate-800 hidden sm:block max-w-[120px] truncate">
-              {currentUser.name}
+              {activeDisplayName}
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
           </button>
@@ -541,9 +546,9 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {/* Current Active Profile Card */}
               <div className="p-3 bg-slate-50 rounded-xl mb-2 flex items-center gap-3 border border-slate-100">
-                <UserAvatar name={currentUser.name} role={currentUser.role} size="lg" />
+                <UserAvatar name={activeDisplayName} role={currentUser.role} size="lg" />
                 <div className="overflow-hidden min-w-0 flex-1">
-                  <p className="text-xs font-bold text-slate-800 truncate">{currentUser.name}</p>
+                  <p className="text-xs font-bold text-slate-800 truncate">{activeDisplayName}</p>
                   <p className="text-[11px] text-slate-500 truncate">{currentUser.email}</p>
                   <div className="mt-1 flex items-center gap-1.5">
                     <span className="text-[10px] text-slate-400">Rol activo:</span>
