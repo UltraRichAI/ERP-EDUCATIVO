@@ -1,193 +1,142 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
+import { supabase } from "../../lib/supabase";
 import {
   AlertCircle,
+  ArrowLeft,
+  CalendarDays,
   Check,
   Eye,
   EyeOff,
   Lock,
+  LogIn,
   LogOut,
+  Mail,
   MailCheck,
   RefreshCw,
+  Settings,
+  TrendingUp,
   User,
   UserPlus,
+  Users,
 } from "lucide-react";
+import loginBgImage from "../../assets/images/eduerp_login_bg_1795890526504.jpg";
 
-const AcademicCrestIcon: React.FC = () => (
+const REMEMBERED_EMAIL_KEY = "eduerp_remembered_email";
+
+const EduErpEmblem: React.FC<{ variant: "hero" | "card" }> = ({ variant }) => {
+  const isHero = variant === "hero";
+  const capFill = isHero ? "#FFFFFF" : "#0C2559";
+  const capShadowFill = isHero ? "#E8F2FF" : "#071A42";
+  const tasselFill = isHero ? "#38BDF8" : "#0B74FF";
+  const uid = isHero ? "hero" : "card";
+
+  return (
+    <svg
+      viewBox="0 0 180 126"
+      className={
+        isHero
+          ? "w-[138px] sm:w-[156px] xl:w-[172px] h-auto drop-shadow-[0_10px_24px_rgba(4,24,68,0.45)]"
+          : "w-[106px] sm:w-[114px] h-auto"
+      }
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`bookTop-${uid}`} x1="16" y1="66" x2="164" y2="112" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1DB7FF" />
+          <stop offset="50%" stopColor="#007BFF" />
+          <stop offset="100%" stopColor="#005CE6" />
+        </linearGradient>
+        <linearGradient id={`bookBottom-${uid}`} x1="10" y1="84" x2="170" y2="122" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#32C4FF" />
+          <stop offset="50%" stopColor="#0884FF" />
+          <stop offset="100%" stopColor="#0060F0" />
+        </linearGradient>
+      </defs>
+
+      {/* Mortarboard top diamond */}
+      <path d="M90 8L26 36.5L90 64L154 36.5L90 8Z" fill={capFill} />
+
+      {/* Mortarboard lower skull band */}
+      <path
+        d="M52 51.5V66.5C52 72.5 69 78.5 90 78.5C111 78.5 128 72.5 128 66.5V51.5L90 67.8L52 51.5Z"
+        fill={capShadowFill}
+      />
+
+      {/* Tassel cord & teardrop */}
+      <path
+        d="M140.5 41.5V63"
+        stroke={capFill}
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+      <circle cx="140.5" cy="64" r="3.4" fill={capFill} />
+      <path
+        d="M140.5 65.5C137 72 134.8 78.2 135.8 82.4C136.6 85.2 138.4 86.8 140.5 86.8C142.6 86.8 144.4 85.2 145.2 82.4C146.2 78.2 144 72 140.5 65.5Z"
+        fill={tasselFill}
+        stroke={capFill}
+        strokeWidth="1.6"
+      />
+
+      {/* Upper open-book sweeping pages */}
+      <path
+        d="M27 72C49 72 72 80.5 87.5 96.5C71 89.2 48.5 85.5 27 87.2V72Z"
+        fill={`url(#bookTop-${uid})`}
+      />
+      <path
+        d="M153 72C131 72 108 80.5 92.5 96.5C109 89.2 131.5 85.5 153 87.2V72Z"
+        fill={`url(#bookTop-${uid})`}
+      />
+
+      {/* Lower open-book sweeping pages */}
+      <path
+        d="M14 91.5C43 89 71 97.5 88 116.5C69 107.2 42 103.5 14 106.5V91.5Z"
+        fill={`url(#bookBottom-${uid})`}
+      />
+      <path
+        d="M166 91.5C137 89 109 97.5 92 116.5C111 107.2 138 103.5 166 106.5V91.5Z"
+        fill={`url(#bookBottom-${uid})`}
+      />
+    </svg>
+  );
+};
+
+const InstitutionTempleIcon: React.FC = () => (
   <svg
-    viewBox="0 0 64 64"
-    className="w-11 h-11 text-white"
+    viewBox="0 0 36 36"
+    className="w-8 h-8 shrink-0 text-[#0B2D7A]"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
-    {/* Mortarboard cap */}
-    <path
-      d="M32 10L8 20.5L32 31L56 20.5L32 10Z"
-      fill="currentColor"
-    />
-    {/* Cap brim shadow / band */}
-    <path
-      d="M18 25.5V30.5C18 33.2 24.2 35.5 32 35.5C39.8 35.5 46 33.2 46 30.5V25.5L32 31.6L18 25.5Z"
-      fill="currentColor"
-      fillOpacity="0.92"
-    />
-    {/* Tassel cord and tip */}
-    <path
-      d="M50.5 23V35.5"
-      stroke="currentColor"
-      strokeWidth="2.6"
-      strokeLinecap="round"
-    />
-    <circle cx="50.5" cy="36.8" r="2.2" fill="currentColor" />
-    {/* Bold institutional U crest */}
-    <path
-      d="M21 36.5V44.2C21 50.6 25.9 55 32 55C38.1 55 43 50.6 43 44.2V36.5H36.6V44.1C36.6 47.1 34.6 49.1 32 49.1C29.4 49.1 27.4 47.1 27.4 44.1V36.5H21Z"
-      fill="currentColor"
-    />
+    <path d="M18 4L4 12.2H32L18 4Z" fill="currentColor" />
+    <circle cx="18" cy="9.4" r="1.4" fill="#FFFFFF" />
+    <rect x="6" y="13.8" width="24" height="2" rx="0.8" fill="currentColor" />
+    <rect x="8.2" y="17.2" width="3.2" height="10.2" rx="0.6" fill="currentColor" />
+    <rect x="14.1" y="17.2" width="3.2" height="10.2" rx="0.6" fill="currentColor" />
+    <rect x="19.9" y="17.2" width="3.2" height="10.2" rx="0.6" fill="currentColor" />
+    <rect x="25.8" y="17.2" width="3.2" height="10.2" rx="0.6" fill="currentColor" />
+    <rect x="5" y="28.6" width="26" height="2.4" rx="0.8" fill="currentColor" />
+    <rect x="3.5" y="31.8" width="29" height="2.2" rx="0.8" fill="currentColor" />
   </svg>
 );
 
-const CampusDuskBackdrop: React.FC = () => (
-  <div className="fixed inset-0 overflow-hidden pointer-events-none select-none" aria-hidden="true">
-    {/* Deep twilight sky base */}
-    <div className="absolute inset-0 bg-gradient-to-b from-[#061838] via-[#0e2d61] to-[#08101c]" />
-
-    {/* Atmospheric architectural dusk buildings (blurred for realistic depth of field) */}
-    <svg
-      viewBox="0 0 1440 900"
-      preserveAspectRatio="xMidYMid slice"
-      className="absolute inset-0 w-full h-full blur-[7px] scale-[1.06] opacity-95"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <defs>
-        <linearGradient id="duskSky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#071b40" />
-          <stop offset="48%" stopColor="#143b72" />
-          <stop offset="78%" stopColor="#1f4674" />
-          <stop offset="100%" stopColor="#0a1220" />
-        </linearGradient>
-        <linearGradient id="buildingLeft" x1="0" y1="0" x2="1" y2="0.2">
-          <stop offset="0%" stopColor="#050b16" />
-          <stop offset="65%" stopColor="#0d1b30" />
-          <stop offset="100%" stopColor="#162844" />
-        </linearGradient>
-        <linearGradient id="buildingRight" x1="1" y1="0" x2="0" y2="0.2">
-          <stop offset="0%" stopColor="#040a14" />
-          <stop offset="65%" stopColor="#0c192d" />
-          <stop offset="100%" stopColor="#152640" />
-        </linearGradient>
-        <linearGradient id="warmGlow" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffd782" stopOpacity="0.88" />
-          <stop offset="100%" stopColor="#d98932" stopOpacity="0.65" />
-        </linearGradient>
-        <linearGradient id="softGlow" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#f5c97a" stopOpacity="0.5" />
-          <stop offset="100%" stopColor="#b9752c" stopOpacity="0.28" />
-        </linearGradient>
-        <radialGradient id="courtyardAmbient" cx="50%" cy="85%" r="55%">
-          <stop offset="0%" stopColor="#283d5e" stopOpacity="0.55" />
-          <stop offset="55%" stopColor="#101c2e" stopOpacity="0.85" />
-          <stop offset="100%" stopColor="#050a12" stopOpacity="1" />
-        </radialGradient>
-        <radialGradient id="leftLobbyGlow" cx="18%" cy="76%" r="24%">
-          <stop offset="0%" stopColor="#f5b654" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#f5b654" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="rightLobbyGlow" cx="84%" cy="78%" r="22%">
-          <stop offset="0%" stopColor="#e8a445" stopOpacity="0.32" />
-          <stop offset="100%" stopColor="#e8a445" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-
-      {/* Sky */}
-      <rect width="1440" height="900" fill="url(#duskSky)" />
-
-      {/* Courtyard paved ground */}
-      <polygon points="0,715 1440,715 1440,900 0,900" fill="url(#courtyardAmbient)" />
-
-      {/* Distant central academic wing */}
-      <rect x="460" y="340" width="520" height="390" fill="#0d1d34" opacity="0.72" />
-      <g opacity="0.34" fill="#e8be74">
-        <rect x="515" y="420" width="54" height="36" rx="2" />
-        <rect x="610" y="420" width="54" height="36" rx="2" />
-        <rect x="775" y="420" width="54" height="36" rx="2" />
-        <rect x="515" y="510" width="54" height="40" rx="2" />
-        <rect x="695" y="510" width="60" height="40" rx="2" />
-        <rect x="860" y="510" width="54" height="40" rx="2" />
-        <rect x="565" y="610" width="90" height="62" rx="2" />
-        <rect x="780" y="610" width="95" height="62" rx="2" />
-      </g>
-
-      {/* Left campus building perspective */}
-      <polygon points="0,20 510,275 510,740 0,800" fill="url(#buildingLeft)" />
-      {/* Left building structural columns & warm classroom windows */}
-      <g>
-        {/* Floor 4 */}
-        <polygon points="45,140 165,192 165,270 45,232" fill="url(#softGlow)" />
-        <polygon points="190,203 295,248 295,314 190,280" fill="url(#warmGlow)" opacity="0.72" />
-        <polygon points="318,258 408,296 408,354 318,325" fill="#1b3457" opacity="0.75" />
-        <polygon points="426,304 492,332 492,382 426,360" fill="url(#softGlow)" opacity="0.65" />
-
-        {/* Floor 3 */}
-        <polygon points="45,270 165,308 165,392 45,368" fill="url(#warmGlow)" opacity="0.6" />
-        <polygon points="190,316 295,350 295,422 190,398" fill="#182e4d" opacity="0.82" />
-        <polygon points="318,358 408,386 408,450 318,430" fill="url(#warmGlow)" opacity="0.82" />
-        <polygon points="426,392 492,414 492,468 426,452" fill="#1b3150" opacity="0.8" />
-
-        {/* Floor 2 */}
-        <polygon points="45,408 165,432 165,522 45,512" fill="#172c48" opacity="0.75" />
-        <polygon points="190,438 295,460 295,536 190,524" fill="url(#warmGlow)" opacity="0.85" />
-        <polygon points="318,465 408,484 408,552 318,542" fill="url(#softGlow)" opacity="0.75" />
-        <polygon points="426,488 492,502 492,562 426,554" fill="url(#warmGlow)" opacity="0.55" />
-
-        {/* Ground Floor Lobby (bright warm architectural glow) */}
-        <polygon points="35,556 172,566 172,732 35,748" fill="url(#warmGlow)" opacity="0.92" />
-        <polygon points="194,568 302,576 302,718 194,730" fill="url(#warmGlow)" opacity="0.88" />
-        <polygon points="322,578 412,584 412,706 322,716" fill="url(#softGlow)" opacity="0.85" />
-        <polygon points="428,586 494,590 494,698 428,704" fill="#1c324f" opacity="0.85" />
-      </g>
-
-      {/* Right campus building perspective */}
-      <polygon points="1440,10 935,275 935,740 1440,810" fill="url(#buildingRight)" />
-      {/* Right building windows */}
-      <g>
-        {/* Floor 4 */}
-        <polygon points="1395,130 1270,188 1270,268 1395,226" fill="#172d4c" opacity="0.78" />
-        <polygon points="1245,200 1138,248 1138,316 1245,278" fill="url(#softGlow)" opacity="0.75" />
-        <polygon points="1116,258 1025,298 1025,356 1116,326" fill="url(#warmGlow)" opacity="0.58" />
-        <polygon points="1008,306 950,332 950,382 1008,362" fill="#19304f" opacity="0.8" />
-
-        {/* Floor 3 */}
-        <polygon points="1395,264 1270,306 1270,392 1395,366" fill="url(#warmGlow)" opacity="0.68" />
-        <polygon points="1245,314 1138,350 1138,424 1245,400" fill="url(#warmGlow)" opacity="0.78" />
-        <polygon points="1116,358 1025,388 1025,452 1116,432" fill="#162b46" opacity="0.85" />
-        <polygon points="1008,394 950,414 950,468 1008,454" fill="url(#softGlow)" opacity="0.62" />
-
-        {/* Floor 2 */}
-        <polygon points="1395,406 1270,432 1270,524 1395,514" fill="url(#softGlow)" opacity="0.64" />
-        <polygon points="1245,438 1138,460 1138,538 1245,526" fill="#142740" opacity="0.85" />
-        <polygon points="1116,466 1025,484 1025,552 1116,542" fill="url(#warmGlow)" opacity="0.74" />
-        <polygon points="1008,488 950,502 950,562 1008,554" fill="#182e4b" opacity="0.82" />
-
-        {/* Ground Floor Lobby */}
-        <polygon points="1405,558 1265,568 1265,736 1405,754" fill="url(#warmGlow)" opacity="0.78" />
-        <polygon points="1242,570 1135,578 1135,720 1242,732" fill="url(#softGlow)" opacity="0.82" />
-        <polygon points="1114,580 1025,586 1025,708 1114,718" fill="url(#warmGlow)" opacity="0.68" />
-      </g>
-
-      {/* Warm light spill onto courtyard */}
-      <rect width="1440" height="900" fill="url(#leftLobbyGlow)" />
-      <rect width="1440" height="900" fill="url(#rightLobbyGlow)" />
-
-      {/* Subtle courtyard foliage silhouettes */}
-      <ellipse cx="115" cy="795" rx="180" ry="62" fill="#050b13" opacity="0.85" />
-      <ellipse cx="1310" cy="790" rx="195" ry="68" fill="#050b13" opacity="0.88" />
-    </svg>
-
-    {/* Measured contrast scrim so frosted glass and white text stay crisp */}
-    <div className="absolute inset-0 bg-gradient-to-b from-[#041026]/30 via-[#061224]/25 to-[#040912]/72" />
+const EduErpCampusBackdrop: React.FC = () => (
+  <div
+    className="fixed inset-0 overflow-hidden pointer-events-none select-none bg-[#041B4D]"
+    aria-hidden="true"
+  >
+    <img
+      src={loginBgImage}
+      alt=""
+      referrerPolicy="no-referrer"
+      className="w-full h-full object-cover object-left"
+    />
+    {/* Subtle mobile-only scrim so the centered card stays crisp on narrow viewports */}
+    <div className="absolute inset-0 bg-[#051B48]/45 backdrop-blur-[2px] lg:hidden" />
   </div>
 );
 
@@ -209,34 +158,77 @@ export const LoginView: React.FC = () => {
   } = useAuth();
   const { showToast } = useToast();
 
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [fullName, setFullName] = useState<string>("");
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
+  const [rememberSession, setRememberSession] = useState<boolean>(true);
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [googleLoading, setGoogleLoading] = useState<boolean>(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
-  const displayError = localError || (!needsEmailVerification ? unauthorizedReason : null) || authError;
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(REMEMBERED_EMAIL_KEY);
+      if (saved) {
+        setEmail(saved);
+        setRememberSession(true);
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }, []);
 
-  const handleToggleMode = () => {
-    setMode((prev) => (prev === "login" ? "register" : "login"));
+  const displayError =
+    localError || (!needsEmailVerification ? unauthorizedReason : null) || authError;
+
+  const switchMode = (next: "login" | "register" | "forgot") => {
+    setMode(next);
     setLocalError(null);
     setInfoMessage(null);
   };
 
-  const handleEmailSubmit = async (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setLocalError(null);
     setInfoMessage(null);
 
     try {
-      if (mode === "login") {
+      if (mode === "forgot") {
+        const cleanEmail = email.trim();
+        if (!cleanEmail) {
+          throw new Error("Ingrese su correo electrónico para recibir el enlace de recuperación.");
+        }
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: window.location.origin,
+        });
+        if (error) {
+          throw new Error(error.message || "No se pudo enviar el correo de recuperación.");
+        }
+        setInfoMessage(
+          `Enviamos un enlace de recuperación a ${cleanEmail}. Revise su bandeja de entrada o carpeta de spam.`
+        );
+        showToast(
+          "success",
+          "Enlace enviado",
+          "Revise su correo electrónico para restablecer su contraseña."
+        );
+      } else if (mode === "login") {
+        try {
+          if (rememberSession && email.trim()) {
+            window.localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
+          } else {
+            window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+          }
+        } catch {
+          // Ignore storage errors
+        }
+
         await signInWithEmail(email, password);
-        showToast("success", "Sesión iniciada", "Cargando entorno académico...");
+        showToast("success", "Sesión iniciada", "Cargando entorno académico EduERP...");
       } else {
         const result = await registerWithEmail(fullName, email, password);
         if (result.needsEmailConfirmation) {
@@ -268,7 +260,7 @@ export const LoginView: React.FC = () => {
     try {
       await signInWithGoogle();
     } catch (err: any) {
-      const msg = err?.message || "No se pudo iniciar sesión con Google.";
+      const msg = err?.message || "No se pudo iniciar sesión institucional.";
       setLocalError(msg);
       showToast("error", "Error de acceso", msg);
       setGoogleLoading(false);
@@ -299,7 +291,9 @@ export const LoginView: React.FC = () => {
     setLocalError(null);
     try {
       await resendVerificationEmail(pendingVerificationEmail || email);
-      setInfoMessage("Se reenvió el correo de verificación. Revise su bandeja de entrada o carpeta de spam.");
+      setInfoMessage(
+        "Se reenvió el correo de verificación. Revise su bandeja de entrada o carpeta de spam."
+      );
       showToast("info", "Correo reenviado", "Verifique su bandeja de entrada.");
     } catch (err: any) {
       setLocalError(err?.message || "No se pudo reenviar el correo de verificación.");
@@ -323,274 +317,436 @@ export const LoginView: React.FC = () => {
 
   const isBusy = loading || googleLoading || isAuthLoading;
 
+  const featureHighlights = [
+    {
+      icon: Users,
+      line1: "Gestión de",
+      line2: "Estudiantes",
+    },
+    {
+      icon: CalendarDays,
+      line1: "Control de",
+      line2: "Asistencias",
+    },
+    {
+      icon: TrendingUp,
+      line1: "Reportes",
+      line2: "Académicos",
+    },
+    {
+      icon: Settings,
+      line1: "Administración",
+      line2: "Integral",
+    },
+  ];
+
+  const cardHeading = needsEmailVerification
+    ? "Verificar Correo"
+    : mode === "register"
+      ? "Crear Cuenta"
+      : mode === "forgot"
+        ? "Recuperar Acceso"
+        : "Bienvenido";
+
+  const cardSubheading = needsEmailVerification
+    ? "Confirma tu correo electrónico para ingresar"
+    : mode === "register"
+      ? "Registra tu cuenta en la plataforma educativa"
+      : mode === "forgot"
+        ? "Te enviaremos un enlace de restablecimiento"
+        : "Inicia sesión en tu cuenta";
+
   return (
-    <div className="relative min-h-screen w-full flex flex-col items-center justify-center px-4 py-8 sm:px-6 text-white overflow-hidden">
-      <CampusDuskBackdrop />
+    <div className="relative min-h-screen w-full overflow-x-hidden flex items-center">
+      <EduErpCampusBackdrop />
 
-      <main className="relative z-10 w-full max-w-[392px] flex flex-col items-center">
-        {/* Frosted Glass Authentication Card */}
-        <section
-          aria-label="Inicio de sesión del sistema académico"
-          className="w-full rounded-[28px] bg-white/[0.11] backdrop-blur-2xl border border-white/25 px-7 sm:px-9 pt-8 pb-7 shadow-[0_24px_80px_rgba(2,8,23,0.65)]"
-        >
-          {/* Circular Institutional Emblem */}
-          <div className="w-[78px] h-[78px] rounded-full bg-[#0b2b68] mx-auto flex items-center justify-center shadow-[0_10px_28px_rgba(4,18,52,0.6)] ring-1 ring-white/15">
-            <AcademicCrestIcon />
-          </div>
-
-          {/* Headline */}
-          <h1 className="mt-5 text-center font-heading text-[24px] sm:text-[26px] font-semibold leading-[1.24] tracking-[-0.015em] text-white text-balance">
-            {needsEmailVerification ? (
-              <>
-                Verifique su Correo
-                <br />
-                Electrónico
-              </>
-            ) : mode === "login" ? (
-              <>
-                Bienvenido al Sistema
-                <br />
-                de Registro Académico
-              </>
-            ) : (
-              <>
-                Registrar Usuario en
-                <br />
-                Registro Académico
-              </>
-            )}
-          </h1>
-
-          {/* Info Banner */}
-          {infoMessage && (
-            <div
-              role="status"
-              className="mt-5 p-3 rounded-xl bg-emerald-500/20 border border-emerald-300/35 text-emerald-50 text-xs flex items-start gap-2.5 leading-relaxed"
-            >
-              <MailCheck className="w-4 h-4 shrink-0 text-emerald-300 mt-0.5" />
-              <span>{infoMessage}</span>
-            </div>
-          )}
-
-          {/* Error Banner */}
-          {displayError && (
-            <div
-              id="auth-error-banner"
-              role="alert"
-              className="mt-5 p-3 rounded-xl bg-rose-500/20 border border-rose-300/35 text-rose-100 text-xs flex items-start gap-2.5 leading-relaxed"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-300 mt-0.5" />
-              <span>{displayError}</span>
-            </div>
-          )}
-
-          {/* Case 1: Pending email verification after signup */}
-          {needsEmailVerification ? (
-            <div className="mt-6 space-y-3.5">
-              <div className="p-3.5 rounded-xl bg-white/[0.12] border border-white/15 text-xs text-white/90 leading-relaxed text-center">
-                Enviamos un enlace de confirmación a{" "}
-                <span className="font-semibold text-white">
-                  {pendingVerificationEmail || authUser?.email || email}
+      {/* Compact Glowing 4-Module Bar centered directly under "Gestionando el futuro de nuestra educación" */}
+      <aside
+        aria-label="Módulos principales de EduERP"
+        className="hidden lg:block fixed left-[max(24.5vw,43.55vh)] -translate-x-1/2 top-[min(calc(100vh_-_92px),calc(50vh_+_0.29_*_max(100vh,56.25vw)))] z-10 w-[435px] xl:w-[470px] rounded-[16px] bg-[#062052]/80 backdrop-blur-md border border-[#38BDF8]/65 shadow-[0_0_22px_rgba(14,165,233,0.42),inset_0_1px_0_rgba(186,230,253,0.38)] overflow-hidden"
+      >
+        <div className="grid grid-cols-4 divide-x divide-white/25 py-2.5">
+          {featureHighlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.line1}
+                className="px-2 flex flex-col items-center justify-center gap-1 text-white"
+              >
+                <Icon className="w-[18px] h-[18px] xl:w-5 xl:h-5 text-white stroke-[2] drop-shadow-[0_0_8px_rgba(56,189,248,0.65)]" />
+                <span className="text-[10.5px] xl:text-[11px] font-medium leading-[1.2] text-white/95 text-center tracking-[-0.01em]">
+                  {item.line1}
+                  <br />
+                  {item.line2}
                 </span>
-                . Confirme su cuenta para continuar.
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Right-aligned Login Container leaving the left EduERP artwork unobstructed */}
+      <div className="relative z-10 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-14 py-8 flex items-center justify-center lg:justify-end min-h-screen">
+        {/* RIGHT FLOATING LOGIN CARD */}
+        <main className="w-full flex justify-center lg:justify-end">
+          <section
+            aria-label="Acceso a EduERP"
+            className="relative w-full max-w-[424px] rounded-[34px] bg-gradient-to-br from-[#FFFFFF] via-[#F7FAFF] to-[#EBF3FF] px-7 sm:px-9 pt-8 pb-8 shadow-[0_26px_70px_rgba(3,34,104,0.38),0_0_0_1.5px_rgba(255,255,255,0.92),0_0_34px_rgba(0,122,255,0.24)] overflow-hidden"
+          >
+            {/* Subtle pearlescent diagonal light sheen overlays matching the mockup */}
+            <div
+              className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#60B2FF]/15 blur-2xl"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute top-0 left-0 right-0 h-44 bg-gradient-to-br from-white/80 via-white/20 to-transparent"
+              aria-hidden="true"
+            />
+
+            <div className="relative z-10">
+              {/* Top Card Emblem */}
+              <div className="flex justify-center">
+                <EduErpEmblem variant="card" />
               </div>
 
-              <button
-                type="button"
-                onClick={handleCheckVerification}
-                disabled={isBusy}
-                className="w-full h-[48px] px-4 rounded-xl bg-[#0a3073] hover:bg-[#0f3e92] active:bg-[#082459] text-white font-semibold text-[15px] shadow-[0_10px_24px_rgba(5,20,56,0.5)] flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
-              >
-                {loading ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Check className="w-5 h-5 stroke-[2.5]" />
-                )}
-                <span>Ya verifiqué mi correo</span>
-              </button>
+              {/* Card Title & Accent Bar */}
+              <div className="mt-2 text-center">
+                <h2 className="font-heading text-[32px] sm:text-[37px] font-bold text-[#0B2250] leading-[1.12] tracking-[-0.025em]">
+                  {cardHeading}
+                </h2>
+                <p className="mt-1.5 text-[15px] font-medium text-[#1D3664]">
+                  {cardSubheading}
+                </p>
+                <div className="mx-auto mt-3.5 w-14 h-[3px] rounded-full bg-[#0A74FF]" />
+              </div>
 
-              <button
-                type="button"
-                onClick={handleResendVerification}
-                disabled={isBusy}
-                className="w-full h-[42px] px-4 rounded-xl bg-white/[0.12] hover:bg-white/[0.20] border border-white/20 text-white/95 text-sm font-medium transition-all duration-150 cursor-pointer disabled:opacity-60"
-              >
-                Reenviar enlace de verificación
-              </button>
-
-              <div className="pt-1 text-center">
-                <button
-                  type="button"
-                  onClick={handleSwitchAccount}
-                  disabled={isBusy}
-                  className="text-sm font-medium text-white/80 hover:text-white transition-colors cursor-pointer"
+              {/* Info Banner */}
+              {infoMessage && (
+                <div
+                  role="status"
+                  className="mt-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2.5 leading-relaxed"
                 >
-                  Usar otra cuenta
-                </button>
-              </div>
-            </div>
-          ) : authUser && unauthorizedReason ? (
-            /* Case 2: Verified account but not registered in institutional directory */
-            <div className="mt-6 space-y-4">
-              <div className="p-3.5 rounded-xl bg-white/[0.12] border border-white/15 text-xs text-white/85 text-center">
-                Sesión detectada:{" "}
-                <span className="font-semibold text-white">{authUser.email}</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleSwitchAccount}
-                disabled={isBusy}
-                className="w-full h-[48px] px-4 rounded-xl bg-[#0a3073] hover:bg-[#0f3e92] text-white font-semibold text-[15px] shadow-[0_10px_24px_rgba(5,20,56,0.5)] flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Cambiar de cuenta</span>
-              </button>
-            </div>
-          ) : (
-            /* Case 3: Standard Login / Register Form */
-            <form onSubmit={handleEmailSubmit} className="mt-6 space-y-3.5" noValidate>
-              {mode === "register" && (
-                <div className="relative flex items-center h-[48px] px-3.5 rounded-xl bg-white/[0.19] hover:bg-white/[0.23] focus-within:bg-white/[0.26] border border-white/15 focus-within:border-white/55 transition-all duration-150">
-                  <UserPlus className="w-[18px] h-[18px] text-white/90 shrink-0 mr-3" />
-                  <input
-                    id="input-fullname"
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Nombre completo"
-                    autoComplete="name"
-                    maxLength={120}
-                    required
-                    disabled={isBusy}
-                    className="w-full bg-transparent text-[14.5px] text-white placeholder:text-white/75 focus:outline-none"
-                  />
+                  <MailCheck className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                  <span>{infoMessage}</span>
                 </div>
               )}
 
-              {/* Username / Email Input */}
-              <div className="relative flex items-center h-[48px] px-3.5 rounded-xl bg-white/[0.19] hover:bg-white/[0.23] focus-within:bg-white/[0.26] border border-white/15 focus-within:border-white/55 transition-all duration-150">
-                <User className="w-[18px] h-[18px] text-white shrink-0 mr-3 fill-white/95" />
-                <input
-                  id="input-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Ingrese su nombre de usuario"
-                  autoComplete="email"
-                  maxLength={160}
-                  required
-                  disabled={isBusy}
-                  className="w-full bg-transparent text-[14.5px] text-white placeholder:text-white/75 focus:outline-none"
-                />
-              </div>
-
-              {/* Password Input */}
-              <div className="relative flex items-center h-[48px] px-3.5 rounded-xl bg-white/[0.19] hover:bg-white/[0.23] focus-within:bg-white/[0.26] border border-white/15 focus-within:border-white/55 transition-all duration-150">
-                <Lock className="w-[18px] h-[18px] text-white/90 shrink-0 mr-3" />
-                <input
-                  id="input-password"
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete={mode === "login" ? "current-password" : "new-password"}
-                  minLength={6}
-                  maxLength={128}
-                  required
-                  disabled={isBusy}
-                  className="w-full bg-transparent text-[14.5px] text-white placeholder:text-white/80 tracking-wider focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                  className="ml-2 p-1 text-white/70 hover:text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white/70 rounded-md"
+              {/* Error Banner */}
+              {displayError && (
+                <div
+                  id="auth-error-banner"
+                  role="alert"
+                  className="mt-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2.5 leading-relaxed"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                  <span>{displayError}</span>
+                </div>
+              )}
 
-              {/* Primary Deep Navy CTA */}
-              <button
-                id="btn-primary-login"
-                type="submit"
-                disabled={isBusy}
-                className="w-full h-[50px] mt-1 px-5 rounded-xl bg-[#0a3073] hover:bg-[#0f3e92] active:bg-[#082459] text-white font-semibold text-[15.5px] shadow-[0_10px_24px_rgba(5,20,56,0.5)] flex items-center justify-center gap-2.5 transition-all duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80 whitespace-nowrap"
-              >
-                {loading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>{mode === "login" ? "Ingresando..." : "Registrando..."}</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-5 h-5 stroke-[2.6]" />
-                    <span>{mode === "login" ? "Iniciar sesión" : "Crear cuenta"}</span>
-                  </>
-                )}
-              </button>
+              {/* Case 1: Pending email verification */}
+              {needsEmailVerification ? (
+                <div className="mt-6 space-y-3.5">
+                  <div className="p-3.5 rounded-2xl bg-[#EEF4FC] border border-[#D4E2F6] text-xs text-[#1B3564] leading-relaxed text-center">
+                    Enviamos un enlace de confirmación a{" "}
+                    <span className="font-semibold text-[#0B2250]">
+                      {pendingVerificationEmail || authUser?.email || email}
+                    </span>
+                    . Confirme su cuenta para continuar.
+                  </div>
 
-              {/* Register / Back to Login Toggle */}
-              <div className="pt-1.5 text-center">
-                <button
-                  id="btn-toggle-auth-mode"
-                  type="button"
-                  onClick={handleToggleMode}
-                  disabled={isBusy}
-                  className="text-[14.5px] font-medium text-white/90 hover:text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white/70 rounded-md px-2 py-1"
-                >
-                  {mode === "login" ? "Registrar usuario" : "Volver a iniciar sesión"}
-                </button>
-              </div>
-
-              {/* Subtle Google Sign-In Option */}
-              <div className="pt-3 mt-2 border-t border-white/15">
-                <button
-                  id="btn-google-signin"
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={isBusy}
-                  className="w-full h-[42px] px-4 rounded-xl bg-white/[0.11] hover:bg-white/[0.19] active:bg-white/[0.24] border border-white/20 text-white/95 text-[13.5px] font-medium flex items-center justify-center gap-2.5 transition-all duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
-                >
-                  {googleLoading || isAuthLoading ? (
-                    <>
+                  <button
+                    type="button"
+                    onClick={handleCheckVerification}
+                    disabled={isBusy}
+                    className="w-full h-[50px] px-5 rounded-full bg-gradient-to-r from-[#0057E7] via-[#0073FF] to-[#008EFF] hover:from-[#004CD0] hover:via-[#0066EB] hover:to-[#007EF0] text-white font-semibold text-[15px] shadow-[0_10px_24px_rgba(0,115,255,0.4)] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {loading ? (
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Conectando con Google...</span>
-                    </>
-                  ) : (
+                    ) : (
+                      <Check className="w-5 h-5 stroke-[2.5]" />
+                    )}
+                    <span>Ya verifiqué mi correo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={isBusy}
+                    className="w-full h-[44px] px-4 rounded-full border border-[#BFD5F4] bg-[#F3F8FF] hover:bg-[#E7F1FF] text-[#0C234D] text-sm font-semibold transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    Reenviar enlace de verificación
+                  </button>
+
+                  <div className="pt-1 text-center">
+                    <button
+                      type="button"
+                      onClick={handleSwitchAccount}
+                      disabled={isBusy}
+                      className="text-sm font-medium text-[#0066EB] hover:text-[#004BB5] hover:underline cursor-pointer"
+                    >
+                      Usar otra cuenta
+                    </button>
+                  </div>
+                </div>
+              ) : authUser && unauthorizedReason ? (
+                /* Case 2: Authenticated user not authorized in ERP directory */
+                <div className="mt-6 space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-[#EEF4FC] border border-[#D4E2F6] text-xs text-[#1B3564] text-center">
+                    Sesión detectada:{" "}
+                    <span className="font-semibold text-[#0B2250]">{authUser.email}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSwitchAccount}
+                    disabled={isBusy}
+                    className="w-full h-[50px] px-5 rounded-full bg-gradient-to-r from-[#0057E7] via-[#0073FF] to-[#008EFF] hover:from-[#004CD0] hover:via-[#0066EB] hover:to-[#007EF0] text-white font-semibold text-[15px] shadow-[0_10px_24px_rgba(0,115,255,0.4)] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Cambiar de cuenta</span>
+                  </button>
+                </div>
+              ) : (
+                /* Case 3: Login / Register / Forgot Password Form */
+                <form onSubmit={handleFormSubmit} className="mt-6 space-y-3.5" noValidate>
+                  {/* Full name input (only in register mode) */}
+                  {mode === "register" && (
+                    <div className="flex items-center h-[50px] rounded-[14px] bg-[#EDF3FC] border border-[#D4E2F5] focus-within:border-[#0A74FF] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#0A74FF]/12 shadow-[inset_0_1px_2px_rgba(12,37,89,0.04)] overflow-hidden transition-all">
+                      <div className="w-[50px] h-full flex items-center justify-center border-r border-[#D6E3F5] bg-[#F5F9FF] text-[#112A5C] shrink-0">
+                        <UserPlus className="w-[18px] h-[18px]" />
+                      </div>
+                      <input
+                        id="input-fullname"
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Nombre completo"
+                        autoComplete="name"
+                        maxLength={120}
+                        required
+                        disabled={isBusy}
+                        className="flex-1 h-full px-3.5 bg-transparent text-[14.5px] text-[#0C234D] placeholder:text-[#7386A6] focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Username / Email split-addon input */}
+                  <div className="flex items-center h-[50px] rounded-[14px] bg-[#EDF3FC] border border-[#D4E2F5] focus-within:border-[#0A74FF] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#0A74FF]/12 shadow-[inset_0_1px_2px_rgba(12,37,89,0.04)] overflow-hidden transition-all">
+                    <div className="w-[50px] h-full flex items-center justify-center border-r border-[#D6E3F5] bg-[#F5F9FF] text-[#112A5C] shrink-0">
+                      {mode === "forgot" ? (
+                        <Mail className="w-[18px] h-[18px]" />
+                      ) : (
+                        <User className="w-[18px] h-[18px] fill-[#112A5C]" />
+                      )}
+                    </div>
+                    <input
+                      id="input-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Usuario o Correo Electrónico"
+                      autoComplete="email"
+                      maxLength={160}
+                      required
+                      disabled={isBusy}
+                      className="flex-1 h-full px-3.5 bg-transparent text-[14.5px] text-[#0C234D] placeholder:text-[#7386A6] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Password split-addon input */}
+                  {mode !== "forgot" && (
+                    <div className="flex items-center h-[50px] rounded-[14px] bg-[#EDF3FC] border border-[#D4E2F5] focus-within:border-[#0A74FF] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#0A74FF]/12 shadow-[inset_0_1px_2px_rgba(12,37,89,0.04)] overflow-hidden transition-all">
+                      <div className="w-[50px] h-full flex items-center justify-center border-r border-[#D6E3F5] bg-[#F5F9FF] text-[#112A5C] shrink-0">
+                        <Lock className="w-[18px] h-[18px] fill-[#112A5C]/15" />
+                      </div>
+                      <input
+                        id="input-password"
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Contraseña"
+                        autoComplete={mode === "login" ? "current-password" : "new-password"}
+                        minLength={6}
+                        maxLength={128}
+                        required
+                        disabled={isBusy}
+                        className="flex-1 h-full px-3.5 bg-transparent text-[14.5px] text-[#0C234D] placeholder:text-[#7386A6] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        className="px-3.5 h-full flex items-center justify-center text-[#354E78] hover:text-[#0B2250] transition-colors cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <Eye className="w-[18px] h-[18px]" />
+                        ) : (
+                          <EyeOff className="w-[18px] h-[18px]" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Remember Session & Forgot Password Row */}
+                  {mode === "login" && (
+                    <div className="flex items-center justify-between gap-2 pt-0.5 text-[13px]">
+                      <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[#16305E] font-medium">
+                        <input
+                          type="checkbox"
+                          checked={rememberSession}
+                          onChange={(e) => setRememberSession(e.target.checked)}
+                          disabled={isBusy}
+                          className="sr-only peer"
+                        />
+                        <span className="w-[18px] h-[18px] rounded-[5px] border border-[#BFD2EE] bg-white peer-checked:bg-[#0A6BFF] peer-checked:border-[#0A6BFF] flex items-center justify-center transition-colors shadow-xs">
+                          {rememberSession && (
+                            <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                          )}
+                        </span>
+                        <span>Recordar sesión</span>
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() => switchMode("forgot")}
+                        disabled={isBusy}
+                        className="font-medium text-[#0066EB] hover:text-[#004BB5] hover:underline transition-colors cursor-pointer"
+                      >
+                        ¿Olvidaste tu contraseña?
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Primary Pill CTA Button */}
+                  <button
+                    id="btn-primary-login"
+                    type="submit"
+                    disabled={isBusy}
+                    className="w-full h-[52px] mt-1.5 px-6 rounded-full bg-gradient-to-r from-[#0058E8] via-[#0074FF] to-[#0090FF] hover:from-[#004CD0] hover:via-[#0066EB] hover:to-[#007EF0] active:scale-[0.99] text-white font-semibold text-[16.5px] shadow-[0_12px_26px_rgba(0,116,255,0.42),inset_0_1px_0_rgba(255,255,255,0.32)] flex items-center justify-center gap-2.5 transition-all duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+                  >
+                    {loading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>
+                          {mode === "login"
+                            ? "Ingresando..."
+                            : mode === "register"
+                              ? "Creando cuenta..."
+                              : "Enviando enlace..."}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {mode === "forgot" ? (
+                          <Mail className="w-5 h-5" />
+                        ) : (
+                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-white text-[#0066EB]">
+                            <LogIn className="w-4 h-4 stroke-[2.6]" />
+                          </span>
+                        )}
+                        <span>
+                          {mode === "login"
+                            ? "Ingresar"
+                            : mode === "register"
+                              ? "Registrar cuenta"
+                              : "Enviar enlace"}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  {mode === "forgot" && (
+                    <div className="pt-1 text-center">
+                      <button
+                        type="button"
+                        onClick={() => switchMode("login")}
+                        disabled={isBusy}
+                        className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#0066EB] hover:text-[#004BB5] hover:underline cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>Volver a iniciar sesión</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Divider "o continúa con" */}
+                  {mode !== "forgot" && (
                     <>
-                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          fill="#4285F4"
-                          d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
-                        />
-                        <path
-                          fill="#34A853"
-                          d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.09A12 12 0 0 0 12 24z"
-                        />
-                        <path
-                          fill="#FBBC05"
-                          d="M5.29 14.3a7.2 7.2 0 0 1 0-4.6V6.61H1.29a12 12 0 0 0 0 10.78l4-3.09z"
-                        />
-                        <path
-                          fill="#EA4335"
-                          d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l4 3.09c.94-2.84 3.59-4.95 6.71-4.95z"
-                        />
-                      </svg>
-                      <span>Continuar con Google</span>
+                      <div className="relative flex items-center py-2">
+                        <div className="flex-grow border-t border-[#CFDFF2]" />
+                        <span className="shrink-0 px-3.5 text-[13px] font-medium text-[#354E78]">
+                          o continúa con
+                        </span>
+                        <div className="flex-grow border-t border-[#CFDFF2]" />
+                      </div>
+
+                      {/* Institutional Secondary Pill Button */}
+                      <button
+                        id="btn-google-signin"
+                        type="button"
+                        onClick={handleGoogleLogin}
+                        disabled={isBusy}
+                        className="w-full min-h-[56px] px-5 py-2.5 rounded-full border border-[#BDD4F3] bg-[#F3F8FF]/95 hover:bg-[#E7F1FF] hover:border-[#8AB6F2] active:scale-[0.99] flex items-center justify-center gap-3.5 transition-all duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-[0_3px_10px_rgba(12,37,89,0.05)]"
+                      >
+                        {googleLoading || isAuthLoading ? (
+                          <>
+                            <RefreshCw className="w-5 h-5 text-[#0B2D7A] animate-spin" />
+                            <span className="text-[14px] font-semibold text-[#0B2250]">
+                              Conectando cuenta institucional...
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <InstitutionTempleIcon />
+                            <div className="text-left leading-tight">
+                              <p className="text-[14.5px] font-bold text-[#0B2250]">
+                                Centro de Estudios
+                              </p>
+                              <p className="text-[12px] font-medium text-[#3B5580]">
+                                Educación de Calidad
+                              </p>
+                            </div>
+                          </>
+                        )}
+                      </button>
+
+                      {/* Clean Register / Sign-In Mode Toggle */}
+                      <div className="pt-1.5 text-center text-[13px] text-[#4C648C]">
+                        {mode === "login" ? (
+                          <>
+                            ¿Aún no tienes cuenta?{" "}
+                            <button
+                              id="btn-toggle-auth-mode"
+                              type="button"
+                              onClick={() => switchMode("register")}
+                              disabled={isBusy}
+                              className="font-semibold text-[#0066EB] hover:text-[#004BB5] hover:underline cursor-pointer"
+                            >
+                              Registrar usuario
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            ¿Ya tienes una cuenta?{" "}
+                            <button
+                              id="btn-toggle-auth-mode"
+                              type="button"
+                              onClick={() => switchMode("login")}
+                              disabled={isBusy}
+                              className="font-semibold text-[#0066EB] hover:text-[#004BB5] hover:underline cursor-pointer"
+                            >
+                              Iniciar sesión
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </>
                   )}
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
-
-        {/* Quiet Institutional Footer */}
-        <footer className="mt-6 text-center text-[12.5px] text-white/70 tracking-wide">
-          Sistema Integral de Registro Académico — 2026
-        </footer>
-      </main>
+                </form>
+              )}
+            </div>
+          </section>
+        </main>
+      </div>
     </div>
   );
 };
