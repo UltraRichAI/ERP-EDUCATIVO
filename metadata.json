@@ -1,0 +1,6 @@
+{
+  "name": "SIGRE - ERP de Gestión Escolar Integral",
+  "description": "Sistema ERP escolar completo para colegios e instituciones educativas: Tesorería y Facturación, Admisiones, Nómina Docente, Logística y Biblioteca, Tópico Médico, SIAGIE MINEDU y Portal de Apoderados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
